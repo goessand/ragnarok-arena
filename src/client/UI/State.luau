@@ -55,6 +55,7 @@ export type Snapshot = {
 	scoreCorvos: number,
 	scoreLobos: number,
 	roundsToWin: number,
+	phaseLeft: number?, -- segundos até a fase acabar (workspace PhaseEndsAt); nil se o servidor não publicar
 	teamSize: number,
 	teamPoints: number, -- pontos de kit que sobram para o meu time
 	-- Nevasca (etapa 2; fica desligada enquanto o servidor não publicar)
@@ -164,11 +165,17 @@ function State.read(): Snapshot
 		scoreCorvos = num(workspace:GetAttribute("ScoreCorvos"), 0),
 		scoreLobos = num(workspace:GetAttribute("ScoreLobos"), 0),
 		roundsToWin = MatchConfig.ROUNDS_TO_WIN,
+		phaseLeft = nil,
 		teamSize = MatchConfig.TEAM_SIZE,
 		teamPoints = 0,
 		stormActive = bool(workspace:GetAttribute("StormActive"), false),
 		outsideStorm = false,
 	}
+
+	local phaseEndsAt = workspace:GetAttribute("PhaseEndsAt")
+	if typeof(phaseEndsAt) == "number" and phaseEndsAt == phaseEndsAt then
+		snapshot.phaseLeft = math.max(phaseEndsAt - workspace:GetServerTimeNow(), 0)
+	end
 
 	if hasCharacter and character ~= nil and humanoid ~= nil then
 		snapshot.hasCharacter = humanoid.Health > 0

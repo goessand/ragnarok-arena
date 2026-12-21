@@ -109,7 +109,14 @@ function Scoreboard.new(parent: Instance, roundsToWin: number, teamSize: number)
 	return {
 		update = function(snapshot: State.Snapshot)
 			roundLabel.Text = if snapshot.round > 0 then string.format("RODADA %d", snapshot.round) else "RAGNARÖK"
-			stateLabel.Text = STATE_LABELS[snapshot.roundState] or "Esperando jogadores"
+			local stateText = STATE_LABELS[snapshot.roundState] or "Esperando jogadores"
+			local left = snapshot.phaseLeft
+			if left ~= nil and STATE_LABELS[snapshot.roundState] ~= nil then
+				local seconds = math.ceil(left)
+				stateText = string.format("%s  %d:%02d", stateText, seconds // 60, seconds % 60)
+			end
+			stateLabel.Text = stateText
+			stateLabel.TextColor3 = if snapshot.roundState == "Combate" and left ~= nil and left <= 10 then Theme.DANGER else Theme.TEXT_MUTED
 
 			local scores: { [string]: number } = { Corvos = snapshot.scoreCorvos, Lobos = snapshot.scoreLobos }
 			for team, box in boxes do
