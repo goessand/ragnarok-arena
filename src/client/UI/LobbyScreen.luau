@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LobbyRemotes = require(ReplicatedStorage.Shared.Remotes.Lobby)
 
+local Shop = require(script.Parent.Parent.Shop)
+
 local Build = require(script.Parent.Build)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -64,6 +66,26 @@ function LobbyScreen.new(parent: Instance): LobbyScreen
 	button.Modal = true
 	button.Parent = panel
 	Build.corner(button, 6)
+
+	-- Botão da loja, acima do painel
+	local shopButton = Instance.new("TextButton")
+	shopButton.Name = "Loja"
+	shopButton.Text = "LOJA"
+	shopButton.Size = UDim2.fromOffset(160, 40)
+	shopButton.Position = UDim2.new(0.5, 0, 1, -Theme.EDGE_PADDING * 2 - 132)
+	shopButton.AnchorPoint = Vector2.new(0.5, 1)
+	shopButton.BackgroundColor3 = Theme.PANEL
+	shopButton.BackgroundTransparency = 0.1
+	shopButton.BorderSizePixel = 0
+	shopButton.Font = Theme.FONT_TITLE
+	shopButton.TextSize = 22
+	shopButton.TextColor3 = Theme.EDGE
+	shopButton.Parent = root
+	Build.corner(shopButton, 6)
+	Build.stroke(shopButton, Theme.EDGE, 1, 0.3)
+	shopButton.Activated:Connect(function()
+		Shop.toggle()
+	end)
 
 	local searching = false
 	button.Activated:Connect(function()
