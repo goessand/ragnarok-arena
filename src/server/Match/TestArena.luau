@@ -1,6 +1,6 @@
 --!strict
 -- Arena cinza para testar o combate. Dono: João.
--- Provisória: na etapa 2 os mapas de verdade do rk (src/server/Worlds) substituem esta arena.
+-- Fora de uso: o Match usa os mapas do rk (src/server/Worlds). Fica aqui para testes rápidos.
 -- Contrato que um mapa precisa cumprir: devolver os pontos de nascimento de cada time.
 
 local Lighting = game:GetService("Lighting")

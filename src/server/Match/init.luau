@@ -19,7 +19,7 @@ local Types = require(Shared.Types)
 local Combat = require(script.Parent.Combat)
 local Bots = require(script.Parent.Bots)
 local Storm = require(script.Storm)
-local TestArena = require(script.TestArena)
+local Worlds = require(script.Parent.Worlds)
 
 type TeamName = Types.TeamName
 type RoundState = Types.RoundState
@@ -29,7 +29,7 @@ local Match = {}
 local TEAMS: { TeamName } = { "Corvos", "Lobos" }
 local OTHER: { [TeamName]: TeamName } = { Corvos = "Lobos", Lobos = "Corvos" }
 
-local arena: TestArena.Arena
+local arena: Worlds.Arena
 local roster: { [TeamName]: { Model } } = { Corvos = {}, Lobos = {} }
 local score: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
 local lossStreak: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
@@ -289,7 +289,12 @@ end
 
 function Match.start()
 	Players.CharacterAutoLoads = false
-	arena = TestArena.build()
+	-- O template vazio do Studio vem com um Baseplate que atravessaria o mapa.
+	local baseplate = workspace:FindFirstChild("Baseplate")
+	if baseplate ~= nil then
+		baseplate:Destroy()
+	end
+	arena = Worlds.build()
 	MatchRemotes.Kit.OnServerEvent:Connect(onKitRequest)
 	-- Espera o primeiro jogador entrar (no Studio, quem apertou Play).
 	if #Players:GetPlayers() == 0 then
