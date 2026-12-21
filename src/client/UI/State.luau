@@ -53,6 +53,7 @@ export type Snapshot = {
 	scoreLobos: number,
 	roundsToWin: number,
 	teamSize: number,
+	serverKind: string, -- "Lobby" ou "Match" (workspace ServerKind); vazio antes do servidor publicar
 	-- Nevasca (etapa 2; fica desligada enquanto o servidor não publicar)
 	stormActive: boolean,
 	outsideStorm: boolean,
@@ -144,6 +145,7 @@ function State.read(): Snapshot
 		scoreLobos = num(workspace:GetAttribute("ScoreLobos"), 0),
 		roundsToWin = MatchConfig.ROUNDS_TO_WIN,
 		teamSize = MatchConfig.TEAM_SIZE,
+		serverKind = str(workspace:GetAttribute("ServerKind"), ""),
 		stormActive = bool(workspace:GetAttribute("StormActive"), false),
 		outsideStorm = false,
 	}

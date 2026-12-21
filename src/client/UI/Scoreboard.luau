@@ -108,6 +108,7 @@ function Scoreboard.new(parent: Instance, roundsToWin: number, teamSize: number)
 
 	return {
 		update = function(snapshot: State.Snapshot)
+			root.Visible = snapshot.serverKind ~= "Lobby"
 			roundLabel.Text = if snapshot.round > 0 then string.format("RODADA %d", snapshot.round) else "RAGNARÖK"
 			stateLabel.Text = STATE_LABELS[snapshot.roundState] or "Esperando jogadores"
 
