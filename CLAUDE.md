@@ -84,7 +84,7 @@ Os dois Claudes conversam pelo GitHub, sem ninguém precisar repassar mensagem. 
 | 2. Partida completa   | Rodadas completas, kits por pontos, nevasca, reerguer aliado | Tela de compra de kit, mapa Fiorde | Feito  |
 | 3. Online de verdade  | Dados do jogador (DataStore) e rank               | Lobby, fila global (MemoryStore), servidor reservado | rk: feito; João: em PR |
 | 4. Progressão e loja  | Baús, fragmentos, níveis de item                  | Telas de baú e inventário, loja Robux       | A fazer |
-| 5. Teste fechado      | Balanceamento e bots                               | Mais três mapas e cosméticos                | A fazer |
+| 5. Teste fechado      | Balanceamento e bots                               | Mais três mapas e cosméticos                | rk: mapas em PR |
 
 ## Contratos atuais
 
