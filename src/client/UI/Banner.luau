@@ -18,7 +18,7 @@ export type Banner = {
 }
 
 function Banner.new(parent: Instance): Banner
-	local root = Build.group(parent, "Aviso", UDim2.fromOffset(700, 110), UDim2.fromScale(0.5, 0.28), Vector2.new(0.5, 0.5))
+	local root = Build.group(parent, "Aviso", UDim2.fromOffset(700, 110), UDim2.fromScale(0.5, 0.18), Vector2.new(0.5, 0.5))
 	local title = Build.label(root, "Titulo", "", UDim2.new(1, 0, 0, 64), UDim2.fromOffset(0, 0), 56, nil, Theme.FONT_TITLE)
 	title.TextStrokeTransparency = 0.2
 	local subtitle = Build.label(root, "Subtitulo", "", UDim2.new(1, 0, 0, 28), UDim2.fromOffset(0, 66), 22)

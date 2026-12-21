@@ -40,6 +40,13 @@ local Theme = {
 		Spear = "Lança",
 	} :: { [string]: string },
 
+	-- Teclas dos itens de uso (as mesmas do src/client/Combat e do README), na ordem da barra
+	ITEM_KEYS = {
+		{ item = "Mead", key = "E" },
+		{ item = "Horn", key = "F" },
+		{ item = "Rune", key = "R" },
+	} :: { { item: string, key: string } },
+
 	LOW_HEALTH = 0.3, -- fração da vida abaixo da qual a barra pisca
 	BASE_HEIGHT = 1080, -- altura de tela em que a escala da interface é 1
 	MIN_SCALE = 0.6,
