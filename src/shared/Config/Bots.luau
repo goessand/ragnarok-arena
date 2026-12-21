@@ -23,6 +23,18 @@ local BotsConfig = {
 	REVIVE_SEARCH_RANGE = 45, -- distância máxima para ir reerguer um aliado
 	REVIVE_SAFE_DISTANCE = 15, -- não vai reerguer se um inimigo estiver mais perto que isto
 	STORM_MARGIN = 6, -- começa a fugir da nevasca a esta distância da borda
+	SPRINT_DISTANCE = 30, -- corre quando o alvo (ou o destino) está mais longe que isto
+	SLIDE_RANGE = { 12, 22 }, -- desliza para fechar a distância quando o alvo está nesta faixa
+	SLIDE_CHANCE = 0.08, -- chance por decisão de deslizar nessa faixa
+	TURN_RESPONSIVENESS = 18, -- quão rápido o bot gira para o alvo (maior = mais rápido)
+
+	-- Animações padrão do Roblox (R15) tocadas pelo servidor, porque bot não roda o Animate do jogador.
+	ANIMATIONS = {
+		idle = "rbxassetid://507766388",
+		walk = "rbxassetid://507777826",
+		run = "rbxassetid://507767714",
+		fall = "rbxassetid://507767968",
+	},
 
 	Difficulties = {
 		Facil = { reactionTime = 0.6, aimError = 6, defendChance = 0.25, thinkInterval = 0.25 },

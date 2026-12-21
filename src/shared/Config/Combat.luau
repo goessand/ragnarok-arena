@@ -86,6 +86,13 @@ local CombatConfig = {
 		staminaCost = 12,
 	},
 
+	-- Ajuda de mira no toque (celular/tablet sem mouse): puxa a mira para o inimigo visível mais perto
+	-- do centro da tela dentro deste cone.
+	AimAssist = {
+		touchConeDegrees = 9,
+		maxDistance = 140,
+	},
+
 	-- Sensação de impacto (só visual, no cliente).
 	Feel = {
 		hurtShake = 0.5, -- tremida da câmera de quem apanha (studs) num golpe de 30 de dano

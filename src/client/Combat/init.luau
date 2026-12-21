@@ -5,6 +5,16 @@
 -- API pública:
 --   CombatClient.start()
 --   CombatClient.getCharge(): number   -- 0 a 1 enquanto o clique está segurado
+-- Mesmas ações das teclas, para os botões de toque do rk (src/client/UI/TouchControls):
+--   CombatClient.attackPress()              -- começa a carregar (= apertar o clique)
+--   CombatClient.attackRelease()            -- solta o golpe (= soltar o clique); toque curto = golpe rápido
+--   CombatClient.setBlocking(active: boolean)
+--   CombatClient.dodge()
+--   CombatClient.equip(weapon: string)      -- "Axe", "Bow" ou "Spear"
+--   CombatClient.useItem(item: string)      -- "Mead", "Horn" ou "Rune"
+--   CombatClient.setSprinting(active: boolean)
+--   CombatClient.slide()
+-- No toque a mira continua no centro da tela, com ajuda de mira (Config/Combat.AimAssist).
 --
 -- Publica no LocalPlayer atributos locais para o HUD (definidos no cliente, não replicam):
 --   Charge (number 0 a 1)         -- carga do clique segurado
@@ -61,10 +71,7 @@ local function getCharacter(): (Model?, Humanoid?, BasePart?)
 end
 
 -- Ponto do mundo que está no centro da tela (a mira).
-local function aimTarget(character: Model): Vector3
-	local camera = workspace.CurrentCamera
-	local origin = camera.CFrame.Position
-	local direction = camera.CFrame.LookVector * CombatConfig.MAX_AIM_DISTANCE * 0.9
+local function aimParams(character: Model): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local exclude: { Instance } = { character }
@@ -73,8 +80,108 @@ local function aimTarget(character: Model): Vector3
 		table.insert(exclude, projectiles)
 	end
 	params.FilterDescendantsInstances = exclude
+	return params
+end
+
+-- Ajuda de mira no toque: o inimigo visível mais perto do centro, dentro de um cone pequeno.
+local function assistedTarget(character: Model, origin: Vector3, look: Vector3, params: RaycastParams): Vector3?
+	local assist = CombatConfig.AimAssist
+	if not UserInputService.TouchEnabled or UserInputService.MouseEnabled then
+		return nil
+	end
+	local myTeam = character:GetAttribute("Team")
+	local cosCone = math.cos(math.rad(assist.touchConeDegrees))
+	local best: Vector3? = nil
+	local bestDot = cosCone
+	for _, other in workspace:GetChildren() do
+		if other == character or not other:IsA("Model") then
+			continue
+		end
+		local team = other:GetAttribute("Team")
+		if team == nil or team == myTeam or other:GetAttribute("Downed") == true then
+			continue
+		end
+		local humanoid = other:FindFirstChildOfClass("Humanoid")
+		local root = other:FindFirstChild("HumanoidRootPart")
+		if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
+			continue
+		end
+		local point = root.Position + Vector3.new(0, 0.5, 0)
+		local offset = point - origin
+		if offset.Magnitude > assist.maxDistance then
+			continue
+		end
+		local dot = look:Dot(offset.Unit)
+		if dot > bestDot then
+			local hit = workspace:Raycast(origin, offset, params)
+			if hit == nil or hit.Instance:IsDescendantOf(other) then
+				best = point
+				bestDot = dot
+			end
+		end
+	end
+	return best
+end
+
+local function aimTarget(character: Model): Vector3
+	local camera = workspace.CurrentCamera
+	local origin = camera.CFrame.Position
+	local direction = camera.CFrame.LookVector * CombatConfig.MAX_AIM_DISTANCE * 0.9
+	local params = aimParams(character)
+	local assisted = assistedTarget(character, origin, camera.CFrame.LookVector, params)
+	if assisted ~= nil then
+		return assisted
+	end
 	local result = workspace:Raycast(origin, direction, params)
 	return if result ~= nil then result.Position else origin + direction
+end
+
+-- Previsão local: o golpe começa a animar e soar no clique, sem esperar o servidor.
+-- O servidor continua decidindo o dano; o aviso dele para o próprio jogador só não repete a animação.
+local localCooldowns: { [string]: number } = {}
+local predictedAt = -math.huge
+
+local function predictAttack(character: Model, weapon: string, charge: number): boolean
+	if character:GetAttribute("Blocking") == true or character:GetAttribute("Downed") == true then
+		return false
+	end
+	if workspace:GetAttribute("RoundState") == "Preparando" then
+		return false
+	end
+	local now = os.clock()
+	local isThrow = charge >= CombatConfig.CHARGE_THROW_THRESHOLD
+	local weapons = CombatConfig.Weapons
+	local key: string
+	local windup: number
+	local cooldown: number
+	if weapon == "Axe" then
+		if character:GetAttribute("AxeInHand") ~= true then
+			return false
+		end
+		key = "Axe"
+		windup = if isThrow then weapons.Axe.throwWindup else weapons.Axe.meleeWindup
+		cooldown = if isThrow then weapons.Axe.throwWindup else weapons.Axe.meleeCooldown
+	elseif weapon == "Bow" then
+		key, windup, cooldown = "Bow", 0, weapons.Bow.cooldown
+	elseif weapon == "Spear" then
+		key = if isThrow then "SpearThrow" else "Spear"
+		windup = if isThrow then weapons.Spear.throwWindup else weapons.Spear.meleeWindup
+		cooldown = if isThrow then weapons.Spear.throwCooldown else weapons.Spear.meleeCooldown
+	else
+		return false
+	end
+	if now < (localCooldowns[key] or 0) then
+		return false
+	end
+	localCooldowns[key] = now + cooldown
+	predictedAt = now
+	local throw = isThrow or weapon == "Bow"
+	Animator.playAttack(character, weapon, windup, throw)
+	local sound = if weapon == "Bow" then "BowShoot" elseif throw then "Throw" else "Swing"
+	task.delay(windup, function()
+		Feedback.playSound(sound, nil)
+	end)
+	return true
 end
 
 function CombatClient.getCharge(): number
@@ -98,6 +205,7 @@ local function sendAttack()
 	if typeof(weapon) ~= "string" then
 		return
 	end
+	predictAttack(character, weapon, charge)
 	CombatRemotes.Action:FireServer({
 		kind = "attack",
 		weapon = weapon,
@@ -182,6 +290,9 @@ local function onWindup(attacker: Model, weapon: string, duration: number, isThr
 		return
 	end
 	local throw = isThrow == true or weapon == "Bow"
+	if attacker == player.Character and os.clock() - predictedAt < 0.6 then
+		return -- o próprio jogador já viu e ouviu o golpe no clique
+	end
 	Animator.playAttack(attacker, weapon, duration, throw)
 	local sound = if weapon == "Bow" then "BowShoot" elseif throw then "Throw" else "Swing"
 	task.delay(duration, function()
@@ -309,44 +420,89 @@ local function onHit(victim: Model, damage: number, position: Vector3, kind: str
 	end)
 end
 
+-- Ações públicas: as teclas e os botões de toque do rk passam por aqui.
+function CombatClient.attackPress()
+	if getCharacter() == nil or pressStartedAt ~= nil then
+		return
+	end
+	pressStartedAt = os.clock()
+end
+
+function CombatClient.attackRelease()
+	if pressStartedAt ~= nil then
+		sendAttack()
+	end
+end
+
+function CombatClient.setBlocking(active: boolean)
+	if active and getCharacter() == nil then
+		return
+	end
+	CombatRemotes.Action:FireServer({ kind = "block", active = active })
+end
+
+function CombatClient.dodge()
+	if getCharacter() ~= nil then
+		CombatRemotes.Action:FireServer({ kind = "dodge" })
+	end
+end
+
+function CombatClient.equip(weapon: string)
+	if getCharacter() ~= nil then
+		CombatRemotes.Action:FireServer({ kind = "equip", weapon = weapon })
+	end
+end
+
+function CombatClient.useItem(item: string)
+	if getCharacter() ~= nil then
+		CombatRemotes.Action:FireServer({ kind = "item", item = item })
+	end
+end
+
+function CombatClient.setSprinting(active: boolean)
+	CombatRemotes.Action:FireServer({ kind = "sprint", active = active })
+end
+
+function CombatClient.slide()
+	if getCharacter() ~= nil then
+		CombatRemotes.Action:FireServer({ kind = "slide" })
+	end
+end
+
 local function onInputBegan(input: InputObject, processed: boolean)
 	if processed then
 		return
 	end
-	local character = getCharacter()
 	if input.KeyCode == Enum.KeyCode.LeftControl then
 		mouseFree = not mouseFree
-		return
-	end
-	if character == nil then
 		return
 	end
 	local weapon = WEAPON_KEYS[input.KeyCode]
 	local item = ITEM_KEYS[input.KeyCode]
 	if item ~= nil then
-		CombatRemotes.Action:FireServer({ kind = "item", item = item })
+		CombatClient.useItem(item)
 	elseif weapon ~= nil then
-		CombatRemotes.Action:FireServer({ kind = "equip", weapon = weapon })
+		CombatClient.equip(weapon)
 	elseif input.KeyCode == Enum.KeyCode.Q then
-		CombatRemotes.Action:FireServer({ kind = "dodge" })
+		CombatClient.dodge()
 	elseif input.KeyCode == Enum.KeyCode.LeftShift then
-		CombatRemotes.Action:FireServer({ kind = "sprint", active = true })
+		CombatClient.setSprinting(true)
 	elseif input.KeyCode == Enum.KeyCode.C then
-		CombatRemotes.Action:FireServer({ kind = "slide" })
+		CombatClient.slide()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and not mouseFree then
-		pressStartedAt = os.clock()
+		CombatClient.attackPress()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-		CombatRemotes.Action:FireServer({ kind = "block", active = true })
+		CombatClient.setBlocking(true)
 	end
 end
 
 local function onInputEnded(input: InputObject, _processed: boolean)
 	if input.KeyCode == Enum.KeyCode.LeftShift then
-		CombatRemotes.Action:FireServer({ kind = "sprint", active = false })
+		CombatClient.setSprinting(false)
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-		sendAttack()
+		CombatClient.attackRelease()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-		CombatRemotes.Action:FireServer({ kind = "block", active = false })
+		CombatClient.setBlocking(false)
 	end
 end
 
@@ -384,7 +540,8 @@ local function onRenderStep(dt: number)
 	humanoid.CameraOffset = CAMERA_OFFSET + shake
 	-- Na compra de kit o mouse fica solto para a tela do rk.
 	local shopping = workspace:GetAttribute("RoundState") == "Preparando"
-	local wantLocked = not (mouseFree or shopping)
+	-- No toque não há mouse para prender: a câmera gira arrastando o dedo.
+	local wantLocked = UserInputService.MouseEnabled and not (mouseFree or shopping)
 	if wantLocked then
 		mouseLocked = true
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter

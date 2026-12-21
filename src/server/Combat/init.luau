@@ -622,6 +622,35 @@ function Combat.requestSlide(character: Model): boolean
 	local player = f.player
 	if player ~= nil then
 		CombatRemotes.Slide:FireClient(player)
+	else
+		-- Bot: o servidor é dono do corpo e aplica o impulso aqui.
+		local direction = flat(f.root.CFrame.LookVector)
+		local attachment = Instance.new("Attachment")
+		attachment.Parent = f.root
+		local velocity = Instance.new("LinearVelocity")
+		velocity.Attachment0 = attachment
+		velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+		velocity.PrimaryTangentAxis = Vector3.xAxis
+		velocity.SecondaryTangentAxis = Vector3.zAxis
+		velocity.MaxForce = 4e5
+		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+		velocity.PlaneVelocity = Vector2.new(direction.X, direction.Z) * cfg.speed
+		velocity.Parent = f.root
+		local started = os.clock()
+		local connection: RBXScriptConnection? = nil
+		connection = RunService.Heartbeat:Connect(function()
+			local alpha = (os.clock() - started) / cfg.duration
+			if alpha >= 1 or velocity.Parent == nil then
+				if connection ~= nil then
+					connection:Disconnect()
+				end
+				velocity:Destroy()
+				attachment:Destroy()
+				return
+			end
+			local speed = cfg.speed + (cfg.endSpeed - cfg.speed) * alpha
+			velocity.PlaneVelocity = Vector2.new(direction.X, direction.Z) * speed
+		end)
 	end
 	return true
 end
