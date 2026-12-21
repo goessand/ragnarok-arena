@@ -4,6 +4,7 @@
 local MatchmakingConfig = {
 	PLAYERS_PER_TEAM = 3,
 	DEFAULT_RATING = 1000, -- usado enquanto o Data não publica o atributo Rating no jogador
+	WAIT_FOR_DATA = 8, -- segundos que a fila espera o DataLoaded antes de usar o rank padrão
 
 	-- Faixa de rank aceita numa partida: começa estreita e abre com o tempo de espera
 	RATING_WINDOW_START = 100,
