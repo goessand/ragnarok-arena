@@ -54,11 +54,16 @@ local function chestOdds(chestId: string): string?
 	if typeof(odds) ~= "table" then
 		return nil
 	end
-	local lines: { string } = {}
-	for item, chance in odds :: { [string]: number } do
-		table.insert(lines, string.format("%s: %.1f%%", item, chance * 100))
+	-- Formato de Config/Progression.CHEST_ODDS: lista de { item, label, amount, chance (0 a 100, por sorteio) }.
+	local lines: { string } = { "Chance de cada sorteio:" }
+	for _, entry in odds :: { any } do
+		if typeof(entry) == "table" and typeof(entry.label) == "string" and typeof(entry.chance) == "number" then
+			table.insert(lines, string.format("%s ×%d: %.1f%%", entry.label, tonumber(entry.amount) or 0, entry.chance))
+		end
 	end
-	table.sort(lines)
+	if #lines == 1 then
+		return nil
+	end
 	return table.concat(lines, "\n")
 end
 
