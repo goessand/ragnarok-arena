@@ -7,4 +7,4 @@ local Client = script
 require(Client.Combat).start()
 
 -- rk
--- (UI e Shop entram aqui; quando o HUD de verdade existir, tire o DebugHud do Combat)
+require(Client.UI).start()

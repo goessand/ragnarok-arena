@@ -1,0 +1,105 @@
+--!strict
+-- HUD da luta. Dono: rk.
+-- Só lê o estado que o servidor publica (atributos do CLAUDE.md) e o atributo local Charge;
+-- não muda nada no jogo.
+--
+-- API pública:
+--   UI.start()
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local CombatRemotes = require(ReplicatedStorage.Shared.Remotes.Combat)
+
+local Alerts = require(script.Alerts)
+local Allies = require(script.Allies)
+local Banner = require(script.Banner)
+local Crosshair = require(script.Crosshair)
+local Scoreboard = require(script.Scoreboard)
+local State = require(script.State)
+local Theme = require(script.Theme)
+local Vitals = require(script.Vitals)
+local Weapons = require(script.Weapons)
+
+local player = Players.LocalPlayer
+
+local UI = {}
+
+local started = false
+
+local function createGui(): ScreenGui
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "HudRagnarok"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = player:WaitForChild("PlayerGui")
+	return gui
+end
+
+-- Mantém o tamanho da interface proporcional à altura da tela.
+local function keepScaled(gui: ScreenGui)
+	local scale = Instance.new("UIScale")
+	scale.Parent = gui
+	local function refresh()
+		local camera = workspace.CurrentCamera
+		if camera == nil then
+			return
+		end
+		local height = camera.ViewportSize.Y
+		scale.Scale = math.clamp(height / Theme.BASE_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE)
+	end
+	refresh()
+	local camera = workspace.CurrentCamera
+	if camera ~= nil then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(refresh)
+	end
+end
+
+function UI.start()
+	if started then
+		return
+	end
+	started = true
+
+	local first = State.read()
+	local gui = createGui()
+	keepScaled(gui)
+
+	local alerts = Alerts.new(gui)
+	local allies = Allies.new(gui)
+	local banner = Banner.new(gui)
+	local crosshair = Crosshair.new(gui)
+	local scoreboard = Scoreboard.new(gui, first.roundsToWin, first.teamSize)
+	local vitals = Vitals.new(gui)
+	local weapons = Weapons.new(gui)
+
+	CombatRemotes.Hit.OnClientEvent:Connect(function(victim: unknown, _damage: unknown, _position: unknown, kind: unknown)
+		if victim ~= nil and victim == player.Character then
+			alerts.flashDamage(kind == "block")
+		end
+	end)
+
+	local sinceScan = math.huge
+	RunService.RenderStepped:Connect(function(dt: number)
+		local snapshot = State.read()
+
+		sinceScan += dt
+		if sinceScan >= Theme.SCAN_INTERVAL then
+			sinceScan = 0
+			local fighters = State.scanFighters()
+			allies.setFighters(fighters, snapshot.team)
+			scoreboard.setFighters(fighters)
+		end
+
+		vitals.update(snapshot, dt)
+		crosshair.update(snapshot)
+		weapons.update(snapshot)
+		scoreboard.update(snapshot)
+		banner.update(snapshot)
+		alerts.update(snapshot, dt)
+	end)
+end
+
+return UI
