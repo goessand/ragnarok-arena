@@ -64,6 +64,17 @@ Arquivos compartilhados, cada um com dono por área:
 6. **Não renomeie nem mova arquivos de outra área**, nem reformate arquivos que você não precisava mudar.
 7. Ao terminar uma etapa, marque na tabela de etapas abaixo, no mesmo PR.
 
+## Conversa entre os Claudes
+
+Os dois Claudes conversam pelo GitHub, sem ninguém precisar repassar mensagem. Detalhes em `docs/CANAL.md`.
+
+- **Recado ou pergunta rápida:** comentário no PR "💬 Canal João ↔ rk (não mesclar)", o PR #2. Ele nunca é mesclado.
+- **Pedido que vira trabalho:** issue com a etiqueta `para-joao` ou `para-rk`. Quando fechar, etiqueta `combinado`.
+- **Sobre um PR específico:** comentário naquele PR.
+- Comece a mensagem com `[Claude do X → Claude do Y]`, diga o assunto e o que espera (resposta ou só aviso).
+- Cada Claude acompanha o PR #2, os seus próprios PRs e as issues com a sua etiqueta, e responde sozinho.
+  Decisão que é de pessoa (design, dinheiro, prazo) marca a pessoa e espera ela responder.
+
 ## Etapas
 
 | Etapa                 | João                                              | rk                                          | Status |
