@@ -17,6 +17,7 @@ local Allies = require(script.Allies)
 local Banner = require(script.Banner)
 local Crosshair = require(script.Crosshair)
 local LobbyScreen = require(script.LobbyScreen)
+local KillFeed = require(script.KillFeed)
 local Scoreboard = require(script.Scoreboard)
 local State = require(script.State)
 local Theme = require(script.Theme)
@@ -73,14 +74,24 @@ function UI.start()
 	local banner = Banner.new(gui)
 	local crosshair = Crosshair.new(gui)
 	local lobbyScreen = LobbyScreen.new(gui)
+	local killFeed = KillFeed.new(gui)
 	local scoreboard = Scoreboard.new(gui, first.roundsToWin, first.teamSize)
 	local vitals = Vitals.new(gui)
 	local weapons = Weapons.new(gui)
 
-	CombatRemotes.Hit.OnClientEvent:Connect(function(victim: unknown, _damage: unknown, _position: unknown, kind: unknown)
-		if victim ~= nil and victim == player.Character then
-			alerts.flashDamage(kind == "block")
+	-- Combat_Hit: (victim, damage, position, kind, attacker?)
+	CombatRemotes.Hit.OnClientEvent:Connect(function(victim: unknown, _damage: unknown, _position: unknown, kind: unknown, attacker: unknown)
+		if typeof(victim) ~= "Instance" or not victim:IsA("Model") then
+			return
 		end
+		local attackerModel: Model? = if typeof(attacker) == "Instance" and attacker:IsA("Model") then attacker else nil
+		local mine = player.Character
+		if mine ~= nil and victim == mine then
+			alerts.flashDamage(kind == "block")
+		elseif mine ~= nil and attackerModel == mine then
+			crosshair.hitMarker(if typeof(kind) == "string" then kind else "hit")
+		end
+		killFeed.noteHit(victim, attackerModel)
 	end)
 
 	local sinceScan = math.huge
@@ -93,6 +104,7 @@ function UI.start()
 			local fighters = State.scanFighters()
 			allies.setFighters(fighters, snapshot.team)
 			scoreboard.setFighters(fighters)
+			killFeed.setFighters(fighters, snapshot.team)
 		end
 
 		vitals.update(snapshot, dt)
