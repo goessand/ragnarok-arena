@@ -99,16 +99,29 @@ Atributos que o servidor publica (só leitura para o cliente):
 | Personagem            | `AxeInHand`     | boolean | Falso enquanto o machado está no chão        |
 | Personagem            | `Weapon`        | string  | `"Axe"`, `"Bow"` ou `"Spear"`                |
 | Personagem            | `DodgeReadyAt`  | number  | `workspace:GetServerTimeNow()` em que a esquiva volta |
+| Personagem            | `Kit`           | string  | Itens do kit separados por vírgula (`"Bow,Shield,Mead"`); item gasto sai |
+| Personagem            | `Downed`        | boolean | Caído, esperando um aliado reerguer          |
+| Personagem            | `ReviveProgress`| number  | 0 a 1 enquanto um aliado reergue             |
 | `LocalPlayer` (só no cliente) | `Charge` | number | 0 a 1 enquanto o clique está segurado, 0 fora disso. Definido pelo `src/client/Combat`, não replica |
 | `workspace`           | `Round`         | number  | Rodada atual                                 |
 | `workspace`           | `ScoreCorvos`, `ScoreLobos` | number | Rodadas ganhas                    |
-| `workspace`           | `RoundState`    | string  | `"Preparando"`, `"Combate"`, `"Fim"`         |
+| `workspace`           | `RoundState`    | string  | `"Preparando"` (compra de kit, 20 s), `"Combate"`, `"Fim"` |
+| `workspace`           | `PhaseEndsAt`   | number  | `workspace:GetServerTimeNow()` em que a fase atual acaba (no "Fim" da última rodada inclui a pausa entre partidas) |
+| `workspace`           | `PointsCorvos`, `PointsLobos` | number | Pontos de kit que sobram para o time   |
+| `workspace`           | `StormActive`   | boolean | Nevasca fechando o mapa                      |
+| `workspace`           | `StormCenter`, `StormRadius` | Vector3, number | Centro e raio do círculo seguro |
+
+Compra de kit: remote `Match_Kit` (`src/shared/Remotes/Match.luau`) com `{ kind = "buy" | "sell", item }`,
+só na fase `"Preparando"`. Nomes, preços e descrições dos itens em `src/shared/Config/Kit.luau` (`ITEMS`).
+Quem não compra nada leva o kit padrão da vaga.
 
 Vida: use `Humanoid.Health` e `Humanoid.MaxHealth` do personagem.
 
 Mapas: um módulo de mapa expõe `build(): Arena`, com o tipo `Arena` de `src/server/Match/TestArena.luau`:
 `{ model: Model, spawns: { Corvos: { CFrame }, Lobos: { CFrame } } }`. O `build` já deixa o `model` em
 `workspace`, apaga a cópia anterior do mesmo mapa e devolve 3 `CFrame` por time, virados para o centro.
+
+`Combat_Hit` manda `(victim, damage, position, kind, attacker)`; `attacker` é o personagem que acertou.
 
 Remotes: veja `src/shared/Remotes/*.luau`. Cada arquivo lista os remotes da área, a direção e os argumentos.
 
