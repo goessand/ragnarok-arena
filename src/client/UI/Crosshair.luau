@@ -3,6 +3,8 @@
 -- Os quatro traços fecham enquanto a carga sobe. Machado e lança mostram quando a carga
 -- já passou do mínimo para virar arremesso.
 
+local TweenService = game:GetService("TweenService")
+
 local Build = require(script.Parent.Build)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -15,7 +17,10 @@ local TICK_LENGTH = 8
 
 export type Crosshair = {
 	update: (snapshot: State.Snapshot) -> (),
+	hitMarker: (kind: string) -> (), -- "hit", "backstab" ou "block"
 }
+
+local HIT_MARKER_TIME = 0.25
 
 local THROWABLE: { [string]: boolean } = { Axe = true, Spear = true }
 
@@ -57,7 +62,34 @@ function Crosshair.new(parent: Instance): Crosshair
 	mark.Parent = charge.back
 	local hint = Build.label(root, "Dica", "", UDim2.fromOffset(120, 16), UDim2.new(0.5, 0, 0.5, 32), 12, Vector2.new(0.5, 0))
 
+	-- Marcador de acerto: um X em volta do centro quando o meu golpe acerta
+	local marks: { Frame } = {}
+	for i, angle in { 45, 135, 225, 315 } do
+		local radians = math.rad(angle)
+		local marker = Build.frame(
+			root,
+			"Acerto" .. i,
+			UDim2.fromOffset(2, 9),
+			UDim2.new(0.5, math.cos(radians) * 11, 0.5, math.sin(radians) * 11),
+			Vector2.new(0.5, 0.5)
+		)
+		marker.Rotation = angle + 90
+		marker.BackgroundColor3 = Theme.TEXT
+		marker.BackgroundTransparency = 1
+		marks[i] = marker
+	end
+	local markInfo = TweenInfo.new(HIT_MARKER_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
 	return {
+		hitMarker = function(kind: string)
+			local color = if kind == "backstab" then Theme.DANGER elseif kind == "block" then Theme.SHIELD else Theme.TEXT
+			for _, marker in marks do
+				marker.BackgroundColor3 = color
+				marker.BackgroundTransparency = 0
+				TweenService:Create(marker, markInfo, { BackgroundTransparency = 1 }):Play()
+			end
+		end,
+
 		update = function(snapshot: State.Snapshot)
 			root.Visible = snapshot.hasCharacter and not snapshot.downed
 			if not root.Visible then
