@@ -25,6 +25,11 @@
 --   Combat.clearWorld()                                   -- apaga runas ao trocar de rodada
 --   Combat.setEnabled(value: boolean)                     -- falso = ninguém anda nem ataca (fase de compra)
 --   Combat.setModifiers(character, mods: Modifiers?)      -- bônus e fraquezas de nível e relíquia (Progression)
+--   Combat.setSprint(character, active: boolean)           -- corrida (Shift), gasta estamina
+--   Combat.requestSlide(character): boolean                -- deslize (C)
+--
+-- Atributos novos no personagem: Sprinting (boolean), SlideUntil (number, GetServerTimeNow).
+-- Armas visíveis em character.Gear (ver Gear.luau).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,6 +42,7 @@ local KitConfig = require(Shared.Config.Kit)
 local MatchConfig = require(Shared.Config.Match)
 local Types = require(Shared.Types)
 local Projectiles = require(script.Projectiles)
+local Gear = require(script.Gear)
 
 type TeamName = Types.TeamName
 type WeaponName = Types.WeaponName
@@ -81,6 +87,11 @@ type Fighter = {
 	speedBoostUntil: number,
 	rootedUntil: number,
 	mods: Modifiers,
+	sprintHeld: boolean, -- o jogador está segurando Shift
+	sprinting: boolean, -- correndo de fato (tem estamina e está se mexendo)
+	sprintLocked: boolean, -- estamina zerou: só volta a correr depois de recuperar
+	slideReadyAt: number,
+	lastStaminaUseAt: number,
 }
 
 type Rune = {
@@ -167,6 +178,12 @@ local function syncAttributes(f: Fighter)
 	c:SetAttribute("Kit", kitString(f))
 	c:SetAttribute("Downed", f.downed)
 	c:SetAttribute("ReviveProgress", f.reviveProgress)
+	c:SetAttribute("Sprinting", f.sprinting)
+	Gear.refresh(c, f.weapon, f.kit, f.axeInHand)
+end
+
+local function fireEffect(f: Fighter, effect: string)
+	CombatRemotes.Effect:FireAllClients(f.character, effect)
 end
 
 local function updateWalkSpeed(f: Fighter)
@@ -181,6 +198,8 @@ local function updateWalkSpeed(f: Fighter)
 	else
 		if f.blocking then
 			speed *= CombatConfig.Shield.walkSpeedMultiplier
+		elseif f.sprinting and t >= f.busyUntil then
+			speed *= CombatConfig.Sprint.multiplier
 		end
 		if t < f.speedBoostUntil then
 			speed *= KitConfig.HORN_SPEED_MULTIPLIER
@@ -214,8 +233,10 @@ local function goDown(f: Fighter)
 	f.busyUntil = 0
 	f.healUntil = 0
 	f.humanoid.Health = 1
+	f.sprinting = false
 	updateWalkSpeed(f)
 	syncAttributes(f)
+	fireEffect(f, "Downed")
 end
 
 local function getUp(f: Fighter)
@@ -288,6 +309,11 @@ local function applyDamage(victim: Fighter, attacker: Fighter, baseDamage: numbe
 		kind = "backstab"
 	end
 	hurt(victim, damage)
+	-- Bots são do servidor: o empurrão do golpe é aplicado aqui. Jogadores se empurram no cliente.
+	if victim.player == nil and standing(victim) then
+		local away = flat(victim.root.Position - fromPosition)
+		victim.root.AssemblyLinearVelocity += away * CombatConfig.Feel.hurtPush + Vector3.new(0, 4, 0)
+	end
 	CombatRemotes.Hit:FireAllClients(victim.character, damage, hitPosition, kind, attacker.character)
 end
 
@@ -343,7 +369,7 @@ end
 ---------------------------------------------------------------------------
 
 local function fireWindup(f: Fighter, weapon: WeaponName, isThrow: boolean, duration: number)
-	CombatRemotes.Windup:FireAllClients(f.character, weapon, duration)
+	CombatRemotes.Windup:FireAllClients(f.character, weapon, duration, isThrow)
 	for _, callback in windupCallbacks do
 		task.spawn(callback, f.character, weapon, isThrow, duration)
 	end
@@ -549,6 +575,7 @@ function Combat.requestDodge(character: Model, direction: Vector3?): boolean
 		updateWalkSpeed(f)
 	end
 	syncAttributes(f)
+	fireEffect(f, "Dodge")
 
 	local player = f.player
 	if player ~= nil then
@@ -563,6 +590,42 @@ function Combat.requestDodge(character: Model, direction: Vector3?): boolean
 	return true
 end
 
+-- Liga ou desliga a corrida (Shift). A estamina é gasta no laço por frame.
+function Combat.setSprint(character: Model, active: boolean)
+	local f = fighters[character]
+	if f == nil then
+		return
+	end
+	f.sprintHeld = active
+	if not active then
+		f.sprintLocked = false
+	end
+end
+
+-- Deslize (C): impulso curto para a frente. Para jogadores o cliente aplica o movimento.
+function Combat.requestSlide(character: Model): boolean
+	local f = fighters[character]
+	if not enabled or f == nil or not standing(f) or f.blocking then
+		return false
+	end
+	local t = now()
+	local cfg = CombatConfig.Slide
+	if t < f.slideReadyAt or t < f.rootedUntil or f.stamina < cfg.staminaCost then
+		return false
+	end
+	f.slideReadyAt = t + cfg.cooldown
+	f.stamina -= cfg.staminaCost
+	f.lastStaminaUseAt = t
+	f.character:SetAttribute("SlideUntil", t + cfg.duration)
+	syncAttributes(f)
+	fireEffect(f, "Slide")
+	local player = f.player
+	if player ~= nil then
+		CombatRemotes.Slide:FireClient(player)
+	end
+	return true
+end
+
 function Combat.equip(character: Model, weapon: WeaponName)
 	local f = fighters[character]
 	if f == nil or f.weapon == weapon or now() < f.busyUntil then
@@ -573,6 +636,7 @@ function Combat.equip(character: Model, weapon: WeaponName)
 	end
 	f.weapon = weapon
 	syncAttributes(f)
+	fireEffect(f, "Equip")
 end
 
 ---------------------------------------------------------------------------
@@ -618,6 +682,11 @@ function Combat.register(character: Model, team: TeamName, player: Player?)
 		speedBoostUntil = 0,
 		rootedUntil = 0,
 		mods = {},
+		sprintHeld = false,
+		sprinting = false,
+		sprintLocked = false,
+		slideReadyAt = 0,
+		lastStaminaUseAt = 0,
 	}
 	fighters[character] = f
 	character:SetAttribute("Team", team)
@@ -762,6 +831,7 @@ function Combat.useItem(character: Model, item: string): boolean
 		end
 		f.healUntil = t + KitConfig.MEAD_DURATION
 		f.healPerSecond = KitConfig.MEAD_HEAL / KitConfig.MEAD_DURATION
+		fireEffect(f, "Mead")
 	elseif item == "Horn" then
 		for _, other in fighters do
 			if other.team == f.team and standing(other) and (other.root.Position - f.root.Position).Magnitude <= KitConfig.HORN_RADIUS then
@@ -837,6 +907,12 @@ local function onAction(player: Player, request: unknown)
 		end
 	elseif kind == "dodge" then
 		Combat.requestDodge(character, nil)
+	elseif kind == "sprint" then
+		if typeof(data.active) == "boolean" then
+			Combat.setSprint(character, data.active :: boolean)
+		end
+	elseif kind == "slide" then
+		Combat.requestSlide(character)
 	elseif kind == "item" then
 		if typeof(data.item) == "string" and KitConfig.ITEMS[data.item :: string] ~= nil then
 			Combat.useItem(character, data.item :: string)
@@ -912,8 +988,31 @@ local function step(dt: number)
 			end
 		end
 
+		-- Corrida: só conta se está se mexendo de verdade, sem escudo e com estamina.
 		local stamina = CombatConfig.Stamina
-		if not f.blocking and f.stamina < stamina.max and t - f.lastBlockAt > stamina.regenDelay then
+		local velocity = f.root.AssemblyLinearVelocity
+		local moving = Vector3.new(velocity.X, 0, velocity.Z).Magnitude > 4
+		if f.sprintLocked and f.stamina >= CombatConfig.Sprint.minStaminaToStart then
+			f.sprintLocked = false
+		end
+		local sprinting = f.sprintHeld and not f.sprintLocked and not f.blocking and moving and f.stamina > 0
+		if sprinting then
+			f.stamina = math.max(0, f.stamina - CombatConfig.Sprint.staminaPerSecond * dt)
+			f.lastStaminaUseAt = t
+			if f.stamina <= 0 then
+				f.sprintLocked = true
+				sprinting = false
+			end
+			f.character:SetAttribute("Stamina", math.floor(f.stamina + 0.5))
+		end
+		if sprinting ~= f.sprinting then
+			f.sprinting = sprinting
+			f.character:SetAttribute("Sprinting", sprinting)
+			updateWalkSpeed(f)
+		end
+
+		local resting = t - f.lastBlockAt > stamina.regenDelay and t - f.lastStaminaUseAt > stamina.regenDelay
+		if not f.blocking and not sprinting and f.stamina < stamina.max and resting then
 			local before = math.floor(f.stamina)
 			f.stamina = math.min(stamina.max, f.stamina + stamina.regenPerSecond * dt)
 			if math.floor(f.stamina) ~= before then

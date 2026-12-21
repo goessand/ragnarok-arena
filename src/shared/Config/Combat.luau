@@ -70,6 +70,62 @@ local CombatConfig = {
 		radius = 0.6, -- raio da bolinha usada para detectar acerto
 	},
 
+	-- Corrida (Shift segurado): gasta a mesma estamina do escudo.
+	Sprint = {
+		multiplier = 1.45, -- velocidade de andar vezes isto
+		staminaPerSecond = 16,
+		minStaminaToStart = 15, -- com a estamina zerada, só volta a correr depois de recuperar isto
+	},
+
+	-- Deslize (C), como no Tribes: impulso para a frente, corpo abaixado.
+	Slide = {
+		speed = 46, -- velocidade no começo do deslize
+		endSpeed = 18, -- velocidade no fim (perde força aos poucos)
+		duration = 0.55,
+		cooldown = 1.6,
+		staminaCost = 12,
+	},
+
+	-- Sensação de impacto (só visual, no cliente).
+	Feel = {
+		hurtShake = 0.5, -- tremida da câmera de quem apanha (studs) num golpe de 30 de dano
+		attackShake = 0.12, -- tremida de quem acerta
+		hurtPush = 14, -- empurrão em quem apanha corpo a corpo (studs/s)
+		hitStop = 0.07, -- pausa curta na animação de quem acerta, em segundos
+	},
+
+	-- Sons (asset ids públicos da Loja do Criador; "" = sem som). Volume e tom em Sounds.mix.
+	Sounds = {
+		Swing = "rbxassetid://12222216", -- swordslash.wav (Roblox)
+		Throw = "rbxassetid://9126229255", -- Whoosh By Fast Airy Swooshing Whipping Thuds
+		BowShoot = "rbxassetid://9113166206", -- Arrow Out Whooshing Pass By 1
+		Hit = "rbxassetid://9113502506", -- Body Hits 8
+		Backstab = "rbxassetid://9116197520", -- Knife Stab 1
+		Block = "rbxassetid://9119072660", -- Shield Clang As Hit Metal Sword Hubcap 1
+		Kill = "rbxassetid://9113542363", -- Bone Cracks 10
+		Equip = "rbxassetid://12222225", -- unsheath.wav (Roblox)
+		Dodge = "rbxassetid://12222200", -- swoosh.wav (Roblox)
+		Slide = "rbxassetid://9119317209", -- Snow Scrape Multiple Short Slides Crispy 7
+		Stick = "rbxassetid://9113162983", -- Arrow In And Hit 4
+		Mead = "rbxassetid://9114172109", -- Drinking Cu Gulping 6
+		Downed = "rbxassetid://9113475819", -- Body Fall Master 28
+		mix = {
+			Swing = { volume = 0.6, pitch = 0.9 },
+			Throw = { volume = 0.7, pitch = 1 },
+			BowShoot = { volume = 0.7, pitch = 1.1 },
+			Hit = { volume = 0.9, pitch = 1 },
+			Backstab = { volume = 1, pitch = 0.9 },
+			Block = { volume = 0.7, pitch = 1 },
+			Kill = { volume = 1, pitch = 1 },
+			Equip = { volume = 0.4, pitch = 1.1 },
+			Dodge = { volume = 0.5, pitch = 1 },
+			Slide = { volume = 0.6, pitch = 1 },
+			Stick = { volume = 0.5, pitch = 1 },
+			Mead = { volume = 0.6, pitch = 1 },
+			Downed = { volume = 0.8, pitch = 1 },
+		},
+	},
+
 	WALK_SPEED = 16,
 	JUMP_HEIGHT = 7.2,
 }

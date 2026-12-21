@@ -52,6 +52,24 @@ local function makePart(kind: Kind): BasePart
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
+	-- Rastro para dar para ver de onde veio o arremesso.
+	local back = Instance.new("Attachment")
+	back.Position = Vector3.new(0, 0, look.size.Z * 0.5)
+	back.Parent = part
+	local front = Instance.new("Attachment")
+	front.Position = Vector3.new(0, 0.3, look.size.Z * 0.5)
+	front.Parent = part
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = back
+	trail.Attachment1 = front
+	trail.Lifetime = 0.25
+	trail.MinLength = 0.05
+	trail.FaceCamera = true
+	trail.LightEmission = 0.4
+	trail.Color = ColorSequence.new(Color3.fromRGB(255, 240, 210))
+	trail.Transparency = NumberSequence.new(0.35, 1)
+	trail.WidthScale = NumberSequence.new(1, 0)
+	trail.Parent = part
 	part.Parent = folder
 	return part
 end

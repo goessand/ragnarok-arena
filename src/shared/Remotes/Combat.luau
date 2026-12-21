@@ -7,9 +7,12 @@
 --   { kind = "dodge" }
 --   { kind = "equip", weapon = "Axe" | "Bow" | "Spear" }
 --   { kind = "item", item = "Mead" | "Horn" | "Rune" }   -- usa um item de consumo do kit
+--   { kind = "sprint", active = boolean }                -- Shift segurado
+--   { kind = "slide" }                                    -- deslize (C)
 --
 -- Windup (servidor -> todos): aviso de ataque, para animação e efeito.
---   (character: Model, weapon: string, duration: number)
+--   (character: Model, weapon: string, duration: number, isThrow: boolean)
+--   duration 0 = sai na hora (arco).
 --
 -- Hit (servidor -> todos): um acerto aconteceu.
 --   (victim: Model, damage: number, position: Vector3, kind: "hit" | "block" | "backstab", attacker: Model?)
@@ -17,6 +20,12 @@
 --
 -- Dodge (servidor -> dono): esquiva aprovada, o cliente aplica o movimento.
 --   ()
+--
+-- Slide (servidor -> dono): deslize aprovado, o cliente aplica o movimento.
+--   ()
+--
+-- Effect (servidor -> todos): efeito de som/visual de uma ação que não é golpe.
+--   (character: Model, effect: "Equip" | "Dodge" | "Slide" | "Mead" | "Downed")
 
 local Remotes = require(script.Parent)
 
@@ -27,4 +36,6 @@ return {
 	Windup = Remotes.event(AREA, "Windup"),
 	Hit = Remotes.event(AREA, "Hit"),
 	Dodge = Remotes.event(AREA, "Dodge"),
+	Slide = Remotes.event(AREA, "Slide"),
+	Effect = Remotes.event(AREA, "Effect"),
 }
