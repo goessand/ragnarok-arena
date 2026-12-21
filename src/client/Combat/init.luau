@@ -235,7 +235,9 @@ local function onRenderStep()
 	end
 	humanoid.AutoRotate = false
 	humanoid.CameraOffset = CAMERA_OFFSET
-	UserInputService.MouseBehavior = if mouseFree then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
+	-- Na compra de kit o mouse fica solto para a tela do rk.
+	local shopping = workspace:GetAttribute("RoundState") == "Preparando"
+	UserInputService.MouseBehavior = if mouseFree or shopping then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
 	local look = workspace.CurrentCamera.CFrame.LookVector
 	local flatLook = Vector3.new(look.X, 0, look.Z)
 	if flatLook.Magnitude > 0.01 then

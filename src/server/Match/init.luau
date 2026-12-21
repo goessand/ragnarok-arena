@@ -221,8 +221,8 @@ local function totalHealth(team: TeamName): number
 end
 
 local function playRound(round: number): TeamName?
-	setState("Preparando", MatchConfig.PREPARE_TIME)
 	publishScore(round)
+	setState("Preparando", MatchConfig.PREPARE_TIME)
 	Storm.stop()
 	for _, team in TEAMS do
 		local bonus = 0
