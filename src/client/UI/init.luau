@@ -1,5 +1,5 @@
 --!strict
--- HUD da luta e tela de compra de kit. Dono: rk.
+-- HUD da luta, tela de compra de kit e tela do lobby. Dono: rk.
 -- Só lê o estado que o servidor publica (atributos do CLAUDE.md) e o atributo local Charge;
 -- não muda nada no jogo.
 --
@@ -16,6 +16,7 @@ local Alerts = require(script.Alerts)
 local Allies = require(script.Allies)
 local Banner = require(script.Banner)
 local Crosshair = require(script.Crosshair)
+local LobbyScreen = require(script.LobbyScreen)
 local KitScreen = require(script.KitScreen)
 local KillFeed = require(script.KillFeed)
 local Scoreboard = require(script.Scoreboard)
@@ -73,6 +74,7 @@ function UI.start()
 	local allies = Allies.new(gui)
 	local banner = Banner.new(gui)
 	local crosshair = Crosshair.new(gui)
+	local lobbyScreen = LobbyScreen.new(gui)
 	local kitScreen = KitScreen.new(gui)
 	local killFeed = KillFeed.new(gui)
 	local scoreboard = Scoreboard.new(gui, first.roundsToWin, first.teamSize)
@@ -114,6 +116,7 @@ function UI.start()
 		scoreboard.update(snapshot)
 		banner.update(snapshot)
 		alerts.update(snapshot, dt)
+		lobbyScreen.update(snapshot)
 		kitScreen.update(snapshot)
 	end)
 end
