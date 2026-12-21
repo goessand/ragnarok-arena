@@ -82,8 +82,8 @@ Os dois Claudes conversam pelo GitHub, sem ninguém precisar repassar mensagem. 
 | 0. Base               | Estrutura, configs, remotes                        | Aceitar convite, rodar o Rojo               | Feito  |
 | 1. Combate jogável    | Machado, arco, lança, escudo, esquiva, bots, arena cinza | HUD de vida, estamina, mira e placar  | Feito  |
 | 2. Partida completa   | Rodadas completas, kits por pontos, nevasca, reerguer aliado | Tela de compra de kit, mapa Fiorde | Feito  |
-| 3. Online de verdade  | Dados do jogador (DataStore) e rank               | Lobby, fila global (MemoryStore), servidor reservado | rk: feito; João: em PR |
-| 4. Progressão e loja  | Baús, fragmentos, níveis de item                  | Telas de baú e inventário, loja Robux       | A fazer |
+| 3. Online de verdade  | Dados do jogador (DataStore) e rank               | Lobby, fila global (MemoryStore), servidor reservado | Feito  |
+| 4. Progressão e loja  | Baús, fragmentos, níveis de item                  | Telas de baú e inventário, loja Robux       | João: em PR |
 | 5. Teste fechado      | Balanceamento e bots                               | Mais três mapas e cosméticos                | rk: mapas em PR |
 
 ## Contratos atuais
@@ -134,6 +134,16 @@ Dados e rank: o `Player` recebe `Rating` (o rank, usado pela fila), `MatchesPlay
 quando o perfil carrega. No servidor, `Data.waitFor(player)`, `Data.getRank(player)` e `Data.isNovice(player)`
 (novato = menos de `NOVICE_MATCHES` partidas, em `Config/Data.luau`). O rank só muda em partida `ranked`.
 O `Match` só roda quando `Matchmaking.isMatchServer()` é true e usa `getMatchInfo()` e `returnToLobby()`.
+
+Progressão (`src/server/Progression`, números em `Config/Progression.luau`): baús (`CHESTS`, chances prontas
+em `CHEST_ODDS`), fragmentos, níveis de arma 1 a 5 (`UPGRADES`, `LEVEL_COST`) e relíquias (`RELICS`, sempre com
+fraqueza). Teto de `MAX_POWER` (15%) somando nível e relíquia; na ranqueada o bônus cai pela metade.
+O `Player` recebe `Silver`. Remotes em `Remotes/Progression.luau`: `Request` (`open`, `upgrade`, `equip`,
+`refresh`), `Inventory` (servidor → dono, a cada mudança) e `Result` (`chest`, `earned`, `upgrade`, `error`).
+Para a Loja: dentro de `Data.grantPurchaseOnce(player, purchaseId, grant)` use `Progression.addSilver`,
+`addChest` ou `openChest` (e depois `showChestResult`); cosméticos em `profile.cosmetics[id] = true` e
+`Data.hasCosmetic(player, id)`. O `Match` dá baús no fim (`rewardMatch`) e aplica o bônus com
+`Combat.setModifiers` depois da compra de kit, e sorteia o mapa com `Worlds.random`.
 
 `Combat_Hit` manda `(victim, damage, position, kind, attacker)`; `attacker` é o personagem que acertou.
 

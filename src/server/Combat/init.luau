@@ -24,6 +24,7 @@
 --   Combat.applyEnvironmentDamage(character, amount: number)  -- dano sem atacante (nevasca)
 --   Combat.clearWorld()                                   -- apaga runas ao trocar de rodada
 --   Combat.setEnabled(value: boolean)                     -- falso = ninguém anda nem ataca (fase de compra)
+--   Combat.setModifiers(character, mods: Modifiers?)      -- bônus e fraquezas de nível e relíquia (Progression)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -39,6 +40,16 @@ local Projectiles = require(script.Projectiles)
 
 type TeamName = Types.TeamName
 type WeaponName = Types.WeaponName
+
+-- Bônus e fraquezas vindos da progressão (níveis e relíquias). Campo ausente = sem efeito.
+export type Modifiers = {
+	damage: { [string]: number }?, -- multiplicador de dano por arma ("Axe", "Bow", "Spear")
+	projectileSpeed: { [string]: number }?, -- multiplicador da velocidade do arremesso/flecha por arma
+	blockStamina: number?, -- multiplicador da estamina gasta ao bloquear
+	maxHealthBonus: number?, -- vida máxima a mais (pode ser negativa)
+	dodgeCooldownBonus: number?, -- segundos a mais na recarga da esquiva
+	walkSpeed: number?, -- multiplicador da velocidade de andar
+}
 
 type Fighter = {
 	character: Model,
@@ -69,6 +80,7 @@ type Fighter = {
 	healPerSecond: number,
 	speedBoostUntil: number,
 	rootedUntil: number,
+	mods: Modifiers,
 }
 
 type Rune = {
@@ -97,6 +109,21 @@ local function flat(v: Vector3): Vector3
 		return Vector3.zero
 	end
 	return f.Unit
+end
+
+local function damageMult(f: Fighter, weapon: string): number
+	local list = f.mods.damage
+	return if list ~= nil then list[weapon] or 1 else 1
+end
+
+local function speedMult(f: Fighter, weapon: string): number
+	local list = f.mods.projectileSpeed
+	return if list ~= nil then list[weapon] or 1 else 1
+end
+
+local function maxHealthOf(f: Fighter): number
+	local bonus = if (f.kit.Mail or 0) > 0 then KitConfig.MAIL_BONUS_HEALTH else 0
+	return math.max(1, CombatConfig.MAX_HEALTH + bonus + (f.mods.maxHealthBonus or 0))
 end
 
 local function isFiniteVector(v: Vector3): boolean
@@ -158,6 +185,7 @@ local function updateWalkSpeed(f: Fighter)
 		if t < f.speedBoostUntil then
 			speed *= KitConfig.HORN_SPEED_MULTIPLIER
 		end
+		speed *= f.mods.walkSpeed or 1
 	end
 	if f.humanoid.WalkSpeed ~= speed then
 		f.humanoid.WalkSpeed = speed
@@ -240,7 +268,7 @@ local function applyDamage(victim: Fighter, attacker: Fighter, baseDamage: numbe
 	local dot = facing:Dot(toAttacker)
 
 	if victim.blocking and not victim.downed and dot > CombatConfig.Shield.frontDot then
-		victim.stamina -= baseDamage * CombatConfig.Shield.staminaPerDamage
+		victim.stamina -= baseDamage * CombatConfig.Shield.staminaPerDamage * (victim.mods.blockStamina or 1)
 		victim.lastBlockAt = t
 		if victim.stamina <= 0 then
 			victim.stamina = 0
@@ -427,19 +455,19 @@ function Combat.requestAttack(character: Model, weapon: WeaponName, target: Vect
 			afterWindup(cfg.throwWindup, function()
 				f.axeInHand = false
 				syncAttributes(f)
-				launch(f, "Axe", target, cfg.throwSpeed, cfg.throwGravityScale, cfg.throwDamage)
+				launch(f, "Axe", target, cfg.throwSpeed * speedMult(f, "Axe"), cfg.throwGravityScale, cfg.throwDamage * damageMult(f, "Axe"))
 			end)
 		else
 			f.cooldowns.Axe = t + cfg.meleeCooldown
 			afterWindup(cfg.meleeWindup, function()
-				resolveMelee(f, cfg.meleeDamage, cfg.meleeRange)
+				resolveMelee(f, cfg.meleeDamage * damageMult(f, weapon), cfg.meleeRange)
 			end)
 		end
 	elseif weapon == "Bow" then
 		local cfg = CombatConfig.Weapons.Bow
 		f.cooldowns.Bow = t + cfg.cooldown
-		local damage = cfg.minDamage + (cfg.maxDamage - cfg.minDamage) * charge
-		local speed = cfg.minSpeed + (cfg.maxSpeed - cfg.minSpeed) * charge
+		local damage = (cfg.minDamage + (cfg.maxDamage - cfg.minDamage) * charge) * damageMult(f, "Bow")
+		local speed = (cfg.minSpeed + (cfg.maxSpeed - cfg.minSpeed) * charge) * speedMult(f, "Bow")
 		fireWindup(f, weapon, true, 0)
 		launch(f, "Arrow", target, speed, cfg.gravityScale, damage)
 	else
@@ -447,12 +475,12 @@ function Combat.requestAttack(character: Model, weapon: WeaponName, target: Vect
 		if isThrow then
 			f.cooldowns.SpearThrow = t + cfg.throwCooldown
 			afterWindup(cfg.throwWindup, function()
-				launch(f, "Spear", target, cfg.throwSpeed, cfg.throwGravityScale, cfg.throwDamage)
+				launch(f, "Spear", target, cfg.throwSpeed * speedMult(f, "Spear"), cfg.throwGravityScale, cfg.throwDamage * damageMult(f, "Spear"))
 			end)
 		else
 			f.cooldowns.Spear = t + cfg.meleeCooldown
 			afterWindup(cfg.meleeWindup, function()
-				resolveMelee(f, cfg.meleeDamage, cfg.meleeRange)
+				resolveMelee(f, cfg.meleeDamage * damageMult(f, weapon), cfg.meleeRange)
 			end)
 		end
 	end
@@ -512,7 +540,7 @@ function Combat.requestDodge(character: Model, direction: Vector3?): boolean
 	if t < f.dodgeReadyAt or t < f.rootedUntil then
 		return false
 	end
-	f.dodgeReadyAt = t + CombatConfig.Dodge.cooldown
+	f.dodgeReadyAt = t + CombatConfig.Dodge.cooldown + (f.mods.dodgeCooldownBonus or 0)
 	f.invulnerableUntil = t + CombatConfig.Dodge.invulnerableTime
 	f.attackToken += 1 -- a esquiva cancela o ataque em preparo
 	f.busyUntil = 0
@@ -589,6 +617,7 @@ function Combat.register(character: Model, team: TeamName, player: Player?)
 		healPerSecond = 0,
 		speedBoostUntil = 0,
 		rootedUntil = 0,
+		mods = {},
 	}
 	fighters[character] = f
 	character:SetAttribute("Team", team)
@@ -672,12 +701,26 @@ function Combat.setKit(character: Model, items: { string })
 			f.kit[item] = (f.kit[item] or 0) + 1
 		end
 	end
-	local maxHealth = CombatConfig.MAX_HEALTH + (if (f.kit.Mail or 0) > 0 then KitConfig.MAIL_BONUS_HEALTH else 0)
+	local maxHealth = maxHealthOf(f)
 	f.humanoid.MaxHealth = maxHealth
 	f.humanoid.Health = maxHealth
 	if f.weapon ~= "Axe" and (f.kit[f.weapon] or 0) <= 0 then
 		f.weapon = "Axe"
 	end
+	syncAttributes(f)
+end
+
+-- Bônus de nível e relíquia do jogador. Chame logo depois do register; vale até o personagem sair.
+function Combat.setModifiers(character: Model, mods: Modifiers?)
+	local f = fighters[character]
+	if f == nil then
+		return
+	end
+	f.mods = mods or {}
+	local maxHealth = maxHealthOf(f)
+	f.humanoid.MaxHealth = maxHealth
+	f.humanoid.Health = maxHealth
+	updateWalkSpeed(f)
 	syncAttributes(f)
 end
 
