@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local CombatRemotes = require(ReplicatedStorage.Shared.Remotes.Combat)
 
 local Alerts = require(script.Alerts)
+local ControlsHelp = require(script.ControlsHelp)
 local Allies = require(script.Allies)
 local Banner = require(script.Banner)
 local Crosshair = require(script.Crosshair)
@@ -90,6 +91,7 @@ function UI.start()
 	local vitals = Vitals.new(gui)
 	local weapons = Weapons.new(gui)
 	local touchControls = TouchControls.new(gui)
+	local controlsHelp = ControlsHelp.new(gui)
 
 	-- Combat_Hit: (victim, damage, position, kind, attacker?)
 	CombatRemotes.Hit.OnClientEvent:Connect(function(victim: unknown, _damage: unknown, _position: unknown, kind: unknown, attacker: unknown)
@@ -129,6 +131,7 @@ function UI.start()
 		lobbyScreen.update(snapshot)
 		kitScreen.update(snapshot)
 		touchControls.update(snapshot)
+		controlsHelp.update(snapshot)
 	end)
 end
 
