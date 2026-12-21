@@ -9,4 +9,5 @@ require(Server.Bots).start()
 require(Server.Match).start()
 
 -- rk
--- (Lobby, Matchmaking, Worlds e Shop entram aqui)
+require(Server.Matchmaking).start()
+require(Server.Lobby).start()
