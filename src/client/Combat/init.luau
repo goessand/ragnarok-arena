@@ -219,6 +219,7 @@ end
 
 -- Câmera por cima do ombro e personagem virado para onde a câmera olha.
 local lastCharge = -1
+local mouseLocked = false -- se fomos nós que prendemos o mouse no centro
 
 local function onRenderStep()
 	local charge = CombatClient.getCharge()
@@ -236,14 +237,26 @@ local function onRenderStep()
 			humanoid.AutoRotate = true
 			humanoid.CameraOffset = Vector3.zero
 		end
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		-- Solta o mouse só uma vez, ao sair da mira. Forçar Default a cada quadro anulava o
+		-- giro de câmera com o botão direito, que a câmera padrão faz prendendo o mouse.
+		if mouseLocked then
+			mouseLocked = false
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		end
 		return
 	end
 	humanoid.AutoRotate = false
 	humanoid.CameraOffset = CAMERA_OFFSET
 	-- Na compra de kit o mouse fica solto para a tela do rk.
 	local shopping = workspace:GetAttribute("RoundState") == "Preparando"
-	UserInputService.MouseBehavior = if mouseFree or shopping then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
+	local wantLocked = not (mouseFree or shopping)
+	if wantLocked then
+		mouseLocked = true
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	elseif mouseLocked then
+		mouseLocked = false
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	end
 	local look = workspace.CurrentCamera.CFrame.LookVector
 	local flatLook = Vector3.new(look.X, 0, look.Z)
 	if flatLook.Magnitude > 0.01 then
