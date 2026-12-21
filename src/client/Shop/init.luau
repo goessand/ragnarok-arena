@@ -18,6 +18,7 @@ local ShopConfig = require(Shared.Config.Shop)
 
 local UI = script.Parent.UI
 local Build = require(UI.Build)
+local Progress = require(UI.Progress)
 local Theme = require(UI.Theme)
 
 local player = Players.LocalPlayer
@@ -36,6 +37,7 @@ type Card = {
 	robux: number,
 	buy: () -> (),
 	available: boolean,
+	owned: boolean?, -- cosmético já comprado: não vende de novo
 	odds: string?,
 }
 
@@ -65,6 +67,11 @@ local function chestOdds(chestId: string): string?
 		return nil
 	end
 	return table.concat(lines, "\n")
+end
+
+local function owns(cosmeticId: string): boolean
+	local inventory = Progress.inventory()
+	return inventory ~= nil and inventory.cosmetics[cosmeticId] == true
 end
 
 local function promptProduct(productId: number)
@@ -129,6 +136,7 @@ local TABS: { Tab } = {
 					description = string.format("%s · %s", cosmetic.slot, cosmetic.description),
 					robux = cosmetic.robux,
 					available = cosmetic.productId > 0,
+					owned = owns(cosmetic.id),
 					buy = function()
 						promptProduct(cosmetic.productId)
 					end,
@@ -228,8 +236,10 @@ local function buildCard(parent: Instance, card: Card, index: number)
 		end)
 	end
 
-	local buy = makeButton(frame, "Comprar", if card.available then "COMPRAR" else "Em breve", UDim2.new(1, -12, 0, 26), UDim2.new(0, 6, 1, -30))
-	if card.available then
+	local canBuy = card.available and card.owned ~= true
+	local buyText = if card.owned == true then "COMPRADO" elseif card.available then "COMPRAR" else "Em breve"
+	local buy = makeButton(frame, "Comprar", buyText, UDim2.new(1, -12, 0, 26), UDim2.new(0, 6, 1, -30))
+	if canBuy then
 		buy.BackgroundColor3 = Theme.EDGE
 		buy.TextColor3 = Theme.PANEL
 		buy.Activated:Connect(function()
@@ -314,7 +324,9 @@ local function build(): ScreenGui
 	grid.Parent = content
 
 	local tabButtons: { TextButton } = {}
+	local currentTab = 1
 	local function show(index: number)
+		currentTab = index
 		for _, child in content:GetChildren() do
 			if child:IsA("Frame") then
 				child:Destroy()
@@ -338,6 +350,16 @@ local function build(): ScreenGui
 		tabButtons[i] = button
 	end
 	show(1)
+
+	-- Prata do jogador e cosméticos comprados vêm do Inventory do Progression
+	local silver = Build.label(panel, "Prata", "", UDim2.fromOffset(240, 36), UDim2.new(1, -60, 0, 12), 20, Vector2.new(1, 0), Theme.FONT_NUMBER)
+	silver.TextXAlignment = Enum.TextXAlignment.Right
+	Progress.onInventory(function(inventory)
+		silver.Text = string.format("%d de Prata", inventory.silver)
+		if screen.Enabled then
+			show(currentTab)
+		end
+	end)
 	return screen
 end
 
