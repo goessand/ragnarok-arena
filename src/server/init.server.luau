@@ -13,3 +13,4 @@ require(Server.Progression).start()
 -- rk
 require(Server.Matchmaking).start()
 require(Server.Lobby).start()
+require(Server.Shop).start()
