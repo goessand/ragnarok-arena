@@ -81,6 +81,14 @@ local function setState(player: Player, state: string)
 	end
 end
 
+-- Espera o Data do João publicar o perfil (atributo DataLoaded), para a fila usar o rank de verdade.
+local function waitForData(player: Player)
+	local deadline = os.clock() + MatchmakingConfig.WAIT_FOR_DATA
+	while player.Parent ~= nil and player:GetAttribute("DataLoaded") ~= true and os.clock() < deadline do
+		task.wait(0.25)
+	end
+end
+
 local function ratingOf(player: Player): number
 	local rating = player:GetAttribute("Rating")
 	if typeof(rating) == "number" and rating == rating and math.abs(rating) ~= math.huge then
@@ -166,6 +174,11 @@ function Matchmaking.join(player: Player): boolean
 		return true
 	end
 	task.spawn(function()
+		waitForData(player)
+		if queued[player] ~= entry then
+			return -- saiu da fila enquanto esperava
+		end
+		entry.rating = ratingOf(player)
 		if not writeEntry(entry) and queued[player] == entry then
 			queued[player] = nil
 			setState(player, STATE_ERROR)

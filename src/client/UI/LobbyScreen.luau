@@ -1,7 +1,8 @@
 --!strict
 -- Tela do lobby: botão de jogar, busca de partida com tempo de espera e cancelar. Dono: rk.
 -- Aparece só em servidor de lobby (workspace ServerKind == "Lobby"). Lê os atributos QueueState e
--- QueueSince do jogador e pede pelo remote Lobby_Queue; o servidor decide.
+-- QueueSince do jogador e pede pelo remote Lobby_Queue; o servidor decide. Mostra também o rank e o
+-- histórico do jogador (atributos Rating, MatchesPlayed, Wins e DataLoaded do Data).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,6 +36,10 @@ function LobbyScreen.new(parent: Instance): LobbyScreen
 	title.TextStrokeTransparency = 0.2
 	local subtitle = Build.label(root, "Subtitulo", "3 contra 3  ·  machado, arco, lança e escudo", UDim2.fromOffset(800, 24), UDim2.new(0.5, 0, 0, 118), 18, Vector2.new(0.5, 0))
 	subtitle.TextColor3 = Theme.TEXT_MUTED
+
+	-- Rank e histórico, publicados pelo Data do João no Player (Rating, MatchesPlayed, Wins)
+	local profile = Build.label(root, "Perfil", "", UDim2.fromOffset(800, 22), UDim2.new(0.5, 0, 0, 148), 17, Vector2.new(0.5, 0), Theme.FONT_NUMBER)
+	profile.TextColor3 = Theme.EDGE
 
 	-- Painel de baixo: botão principal e estado da fila
 	local panel = Build.frame(root, "Painel", UDim2.fromOffset(420, 120), UDim2.new(0.5, 0, 1, -Theme.EDGE_PADDING * 2), Vector2.new(0.5, 1))
@@ -70,6 +75,20 @@ function LobbyScreen.new(parent: Instance): LobbyScreen
 			root.Visible = snapshot.serverKind == "Lobby"
 			if not root.Visible then
 				return
+			end
+
+			local rating = player:GetAttribute("Rating")
+			if player:GetAttribute("DataLoaded") == true and typeof(rating) == "number" then
+				local matches = player:GetAttribute("MatchesPlayed")
+				local wins = player:GetAttribute("Wins")
+				profile.Text = string.format(
+					"Rank %d   ·   %d partidas   ·   %d vitórias",
+					math.floor(rating + 0.5),
+					if typeof(matches) == "number" then matches else 0,
+					if typeof(wins) == "number" then wins else 0
+				)
+			else
+				profile.Text = "Carregando seu perfil..."
 			end
 
 			local queueState = player:GetAttribute("QueueState")
