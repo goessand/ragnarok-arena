@@ -26,6 +26,9 @@
 --
 -- Effect (servidor -> todos): efeito de som/visual de uma ação que não é golpe.
 --   (character: Model, effect: "Equip" | "Dodge" | "Slide" | "Mead" | "Downed")
+--
+-- DevLog (servidor -> todos, só no Studio): erros e avisos do servidor para a tela de teste.
+--   (message: string, isError: boolean)
 
 local Remotes = require(script.Parent)
 
@@ -38,4 +41,5 @@ return {
 	Dodge = Remotes.event(AREA, "Dodge"),
 	Slide = Remotes.event(AREA, "Slide"),
 	Effect = Remotes.event(AREA, "Effect"),
+	DevLog = Remotes.event(AREA, "DevLog"),
 }

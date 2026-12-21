@@ -43,6 +43,7 @@ local MatchConfig = require(Shared.Config.Match)
 local Types = require(Shared.Types)
 local Projectiles = require(script.Projectiles)
 local Gear = require(script.Gear)
+local DevLog = require(script.DevLog)
 
 type TeamName = Types.TeamName
 type WeaponName = Types.WeaponName
@@ -1081,6 +1082,7 @@ function Combat.clearWorld()
 end
 
 function Combat.start()
+	DevLog.start()
 	Projectiles.start()
 	CombatRemotes.Action.OnServerEvent:Connect(onAction)
 	RunService.Heartbeat:Connect(step)

@@ -111,9 +111,9 @@ local function buildShield(): (Model, CFrame)
 	handle.Parent = model
 	model.PrimaryPart = handle
 	local face = CFrame.Angles(0, math.rad(-90), 0) -- espaço com a face para -Z
-	attach(model, handle, part("Aro", Vector3.new(0.24, 3.35, 3.35), IRON, Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0.01, 0, 0))
-	local paint = part("Pintura", Vector3.new(0.22, 3.0, 3.0), Color3.fromRGB(150, 40, 35), Enum.Material.WoodPlanks, Enum.PartType.Cylinder)
-	attach(model, handle, paint, CFrame.new(0.02, 0, 0))
+	attach(model, handle, part("Aro", Vector3.new(0.16, 3.35, 3.35), IRON, Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new())
+	local paint = part("Pintura", Vector3.new(0.24, 2.9, 2.9), Color3.fromRGB(150, 40, 35), Enum.Material.WoodPlanks, Enum.PartType.Cylinder)
+	attach(model, handle, paint, CFrame.new())
 	attach(model, handle, part("Umbo", Vector3.new(0.7, 0.7, 0.7), IRON, Enum.Material.Metal, Enum.PartType.Ball), face * CFrame.new(0, 0, -0.15))
 	return model, face
 end

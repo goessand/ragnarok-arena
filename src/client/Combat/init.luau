@@ -34,6 +34,7 @@ local CombatConfig = require(Shared.Config.Combat)
 local CombatRemotes = require(Shared.Remotes.Combat)
 local Animator = require(script.Animator)
 local Feedback = require(script.Feedback)
+local DevLog = require(script.DevLog)
 
 local player = Players.LocalPlayer
 
@@ -569,6 +570,7 @@ function CombatClient.start()
 		player.DevEnableMouseLock = false
 	end)
 	Animator.start()
+	task.spawn(DevLog.start)
 	RunService:BindToRenderStep("CombatCamera", Enum.RenderPriority.Camera.Value + 1, onRenderStep)
 end
 
