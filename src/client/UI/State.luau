@@ -6,6 +6,7 @@
 -- API pública:
 --   State.read(): Snapshot
 --   State.scanFighters(): { Fighter }   -- personagens com o atributo Team no workspace
+--   State.parseKit(value): { [item]: quantidade }   -- lê o atributo Kit
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +28,7 @@ export type Fighter = {
 	alive: boolean,
 	downed: boolean,
 	reviveProgress: number,
+	kit: { [string]: number },
 }
 
 export type Snapshot = {
@@ -46,6 +48,7 @@ export type Snapshot = {
 	chargeThreshold: number,
 	downed: boolean,
 	reviveProgress: number,
+	kit: { [string]: number }, -- item de Config/Kit -> quantidade
 	-- Partida
 	round: number,
 	roundState: string,
@@ -54,6 +57,7 @@ export type Snapshot = {
 	roundsToWin: number,
 	phaseLeft: number?, -- segundos até a fase acabar (workspace PhaseEndsAt); nil se o servidor não publicar
 	teamSize: number,
+	teamPoints: number, -- pontos de kit que sobram para o meu time
 	-- Nevasca (etapa 2; fica desligada enquanto o servidor não publicar)
 	stormActive: boolean,
 	outsideStorm: boolean,
@@ -80,6 +84,21 @@ local function str(value: unknown, default: string): string
 		return value
 	end
 	return default
+end
+
+-- "Bow,Mead,Mead" -> { Bow = 1, Mead = 2 }
+function State.parseKit(value: unknown): { [string]: number }
+	local counts: { [string]: number } = {}
+	if typeof(value) ~= "string" then
+		return counts
+	end
+	for _, item in string.split(value, ",") do
+		local name = string.gsub(item, "%s", "")
+		if name ~= "" then
+			counts[name] = (counts[name] or 0) + 1
+		end
+	end
+	return counts
 end
 
 local function humanoidOf(model: Model): Humanoid?
@@ -110,6 +129,7 @@ function State.scanFighters(): { Fighter }
 			alive = humanoid.Health > 0 and not downed,
 			downed = downed,
 			reviveProgress = math.clamp(num(child:GetAttribute("ReviveProgress"), 0), 0, 1),
+			kit = State.parseKit(child:GetAttribute("Kit")),
 		})
 	end
 	table.sort(list, function(a: Fighter, b: Fighter): boolean
@@ -139,6 +159,7 @@ function State.read(): Snapshot
 		chargeThreshold = CombatConfig.CHARGE_THROW_THRESHOLD,
 		downed = false,
 		reviveProgress = 0,
+		kit = {},
 		round = num(workspace:GetAttribute("Round"), 0),
 		roundState = str(workspace:GetAttribute("RoundState"), ""),
 		scoreCorvos = num(workspace:GetAttribute("ScoreCorvos"), 0),
@@ -146,6 +167,7 @@ function State.read(): Snapshot
 		roundsToWin = MatchConfig.ROUNDS_TO_WIN,
 		phaseLeft = nil,
 		teamSize = MatchConfig.TEAM_SIZE,
+		teamPoints = 0,
 		stormActive = bool(workspace:GetAttribute("StormActive"), false),
 		outsideStorm = false,
 	}
@@ -157,7 +179,8 @@ function State.read(): Snapshot
 
 	if hasCharacter and character ~= nil and humanoid ~= nil then
 		snapshot.hasCharacter = humanoid.Health > 0
-		snapshot.team = str(character:GetAttribute("Team"), "")
+		local team = str(character:GetAttribute("Team"), "")
+		snapshot.team = team
 		snapshot.health = math.max(humanoid.Health, 0)
 		snapshot.maxHealth = math.max(humanoid.MaxHealth, 1)
 		snapshot.stamina = num(character:GetAttribute("Stamina"), snapshot.staminaMax)
@@ -168,6 +191,8 @@ function State.read(): Snapshot
 		snapshot.dodgeLeft = math.max(readyAt - workspace:GetServerTimeNow(), 0)
 		snapshot.downed = bool(character:GetAttribute("Downed"), false)
 		snapshot.reviveProgress = math.clamp(num(character:GetAttribute("ReviveProgress"), 0), 0, 1)
+		snapshot.kit = State.parseKit(character:GetAttribute("Kit"))
+		snapshot.teamPoints = num(workspace:GetAttribute("Points" .. team), 0)
 
 		if snapshot.stormActive then
 			local center = workspace:GetAttribute("StormCenter")
