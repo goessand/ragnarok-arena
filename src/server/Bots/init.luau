@@ -40,6 +40,9 @@ type Brain = {
 	busyUntil: number,
 	lastPosition: Vector3,
 	stuckSince: number,
+	align: AlignOrientation,
+	tracks: { [string]: AnimationTrack },
+	currentTrack: string?,
 }
 
 local Bots = {}
@@ -106,12 +109,72 @@ local function findTarget(brain: Brain): (Model?, BasePart?)
 	return best, bestRoot
 end
 
+-- Gira o bot para o ponto aos poucos (AlignOrientation), sem teleportar o CFrame.
 local function face(brain: Brain, point: Vector3)
 	local position = brain.root.Position
 	local look = flat(point - position)
 	if look.Magnitude > 0.5 then
-		brain.root.CFrame = CFrame.lookAt(position, position + look)
+		brain.align.CFrame = CFrame.lookAt(Vector3.zero, look)
+		brain.align.Enabled = true
 	end
+end
+
+-- Deixa o Humanoid virar sozinho para onde anda (estados sem alvo).
+local function freeTurn(brain: Brain)
+	freeTurn(brain)
+	brain.align.Enabled = false
+end
+
+-- Animação de andar/correr/parado, tocada no servidor e replicada para todos.
+local function animate(brain: Brain)
+	local velocity = brain.root.AssemblyLinearVelocity
+	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	local name = "idle"
+	if brain.humanoid.FloorMaterial == Enum.Material.Air and velocity.Y < -8 then
+		name = "fall"
+	elseif speed > CombatConfig.WALK_SPEED * 1.15 then
+		name = "run"
+	elseif speed > 1 then
+		name = "walk"
+	end
+	local track = brain.tracks[name]
+	if track ~= nil and (name == "walk" or name == "run") then
+		track:AdjustSpeed(math.clamp(speed / CombatConfig.WALK_SPEED, 0.6, 1.6))
+	end
+	if brain.currentTrack == name then
+		return
+	end
+	local previous = if brain.currentTrack ~= nil then brain.tracks[brain.currentTrack] else nil
+	if previous ~= nil then
+		previous:Stop(0.2)
+	end
+	if track ~= nil then
+		track:Play(0.2)
+	end
+	brain.currentTrack = name
+end
+
+local function loadTracks(humanoid: Humanoid): { [string]: AnimationTrack }
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if animator == nil then
+		local created = Instance.new("Animator")
+		created.Parent = humanoid
+		animator = created
+	end
+	local tracks: { [string]: AnimationTrack } = {}
+	for name, id in BotsConfig.ANIMATIONS :: { [string]: string } do
+		local animation = Instance.new("Animation")
+		animation.AnimationId = id
+		local ok, track = pcall(function()
+			return (animator :: Animator):LoadAnimation(animation)
+		end)
+		if ok and track ~= nil then
+			track.Looped = name ~= "fall"
+			track.Priority = Enum.AnimationPriority.Core
+			tracks[name] = track
+		end
+	end
+	return tracks
 end
 
 -- Mira com antecipação do movimento do alvo e da queda do projétil, mais o erro da dificuldade.
@@ -242,7 +305,7 @@ local function think(brain: Brain)
 			end
 		end
 		if closest ~= nil then
-			brain.humanoid.AutoRotate = true
+			freeTurn(brain)
 			brain.humanoid:MoveTo(closest.Position)
 		end
 		return
@@ -288,11 +351,11 @@ local function think(brain: Brain)
 	local position = brain.root.Position
 
 	if brain.state == "FugirDaNevasca" and escape ~= nil then
-		brain.humanoid.AutoRotate = true
+		freeTurn(brain)
 		moveTo(brain, escape)
 		return
 	elseif brain.state == "Reerguer" and ally ~= nil then
-		brain.humanoid.AutoRotate = true
+		freeTurn(brain)
 		local offset = brain.root.Position - ally.Position
 		if offset.Magnitude > MatchConfig.Downed.REVIVE_RADIUS * 0.6 then
 			moveTo(brain, ally.Position + flat(offset) * 2)
@@ -304,10 +367,10 @@ local function think(brain: Brain)
 		-- Vai para o centro, onde a luta acontece.
 		local goal = Vector3.new(brain.strafeSign * 12, 0, 0)
 		moveTo(brain, goal)
-		brain.humanoid.AutoRotate = true
+		freeTurn(brain)
 		return
 	elseif brain.state == "BuscarMachado" and axeDrop ~= nil then
-		brain.humanoid.AutoRotate = true
+		freeTurn(brain)
 		moveTo(brain, axeDrop.Position)
 		return
 	end
@@ -317,6 +380,14 @@ local function think(brain: Brain)
 	end
 	brain.humanoid.AutoRotate = false
 	face(brain, targetRoot.Position)
+
+	-- Corre para chegar no alvo e às vezes desliza para fechar a distância, como um jogador.
+	local gap = (targetRoot.Position - brain.root.Position).Magnitude
+	Combat.setSprint(c, gap > BotsConfig.SPRINT_DISTANCE and brain.state ~= "Recuo")
+	local slideRange = BotsConfig.SLIDE_RANGE
+	if gap > slideRange[1] and gap < slideRange[2] and random:NextNumber() < BotsConfig.SLIDE_CHANCE then
+		Combat.requestSlide(c)
+	end
 
 	local offset = targetRoot.Position - position
 	local distance = offset.Magnitude
@@ -421,7 +492,7 @@ local function onWindup(attacker: Model, weapon: WeaponName, isThrow: boolean, d
 			local stamina = character:GetAttribute("Stamina")
 			local canBlock = typeof(stamina) == "number" and stamina > 30 and Combat.hasItem(character, "Shield")
 			if not isThrow and canBlock and random:NextNumber() < 0.6 then
-				brain.root.CFrame = CFrame.lookAt(brain.root.Position, brain.root.Position + flat(-offset))
+				face(brain, attackerRoot.Position)
 				Combat.setBlocking(character, true)
 				brain.busyUntil = os.clock() + 0.7
 				task.delay(0.7, function()
@@ -458,6 +529,22 @@ function Bots.spawn(team: TeamName, at: CFrame, difficultyName: string?): Model
 	character.Parent = workspace
 	local root = rootOf(character) :: BasePart
 	root:SetNetworkOwner(nil)
+	-- O Animate de jogador não roda em bot: o servidor toca as animações (ver animate).
+	local animateScript = character:FindFirstChild("Animate")
+	if animateScript ~= nil then
+		animateScript:Destroy()
+	end
+	local alignAttachment = Instance.new("Attachment")
+	alignAttachment.Name = "BotAlign"
+	alignAttachment.Parent = root
+	local align = Instance.new("AlignOrientation")
+	align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	align.Attachment0 = alignAttachment
+	align.Responsiveness = BotsConfig.TURN_RESPONSIVENESS
+	align.MaxTorque = 1e6
+	align.PrimaryAxisOnly = false
+	align.Enabled = false
+	align.Parent = root
 
 	Combat.register(character, team, nil)
 
@@ -476,6 +563,9 @@ function Bots.spawn(team: TeamName, at: CFrame, difficultyName: string?): Model
 		busyUntil = 0,
 		lastPosition = root.Position,
 		stuckSince = os.clock(),
+		align = align,
+		tracks = loadTracks(humanoid),
+		currentTrack = nil,
 	}
 	humanoid.Died:Connect(function()
 		brains[character] = nil
@@ -503,6 +593,7 @@ function Bots.start()
 	RunService.Heartbeat:Connect(function()
 		local now = os.clock()
 		for _, brain in brains do
+			animate(brain)
 			if now >= brain.nextThink then
 				brain.nextThink = now + brain.difficulty.thinkInterval
 				think(brain)
