@@ -10,14 +10,21 @@
 --   Data.getRank(player): number
 --   Data.isNovice(player): boolean
 --   Data.recordMatch(player, won: boolean, rankDelta: number)
+--   Data.grantPurchaseOnce(player, purchaseId: string, grant: (Profile) -> boolean): boolean
+--       -- entrega de compra Robux sem duplicar: aplica a entrega numa cópia do perfil e grava junto
+--       -- com o PurchaseId no mesmo UpdateAsync. true = já tinha sido entregue, ou entregou e salvou.
+--       -- grant devolve false para desistir (nada muda). Responda PurchaseGranted só com true.
+--   Data.hasCosmetic(player, id: string): boolean
+--   Data.onChanged(callback: (Player, Profile) -> ())   -- chamado depois de cada mudança no perfil
 --
--- Publica no Player: Rating (o rank, lido pela fila do rk), MatchesPlayed, Wins, DataLoaded.
+-- Publica no Player: Rating (o rank, lido pela fila do rk), MatchesPlayed, Wins, Silver, DataLoaded.
 -- Sem acesso ao DataStore (Studio sem "Enable Studio Access to API Services"), usa um perfil
 -- novo em memória e não salva nada.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local DataConfig = require(ReplicatedStorage.Shared.Config.Data)
 
@@ -29,7 +36,14 @@ export type Profile = {
 	losses: number,
 	silver: number, -- moeda do jogo (etapa 4, mexida só pelo Progression)
 	fragments: { [string]: number }, -- etapa 4
-	itemLevels: { [string]: number }, -- etapa 4
+	itemLevels: { [string]: number }, -- etapa 4: nível de cada arma (ausente = 1)
+	chests: { [string]: number }, -- baús guardados por tipo (Config/Progression.CHESTS)
+	relics: { [string]: boolean }, -- relíquias liberadas
+	equipped: { [string]: string }, -- arma -> relíquia equipada
+	cosmetics: { [string]: boolean }, -- cosméticos comprados (catálogo em Config/Shop, do rk)
+	purchases: { string }, -- últimos PurchaseId entregues (evita entrega dupla)
+	matchesSinceChest: number,
+	lastDailyWinDay: number, -- dia UTC (os.time() // 86400) da última vitória diária premiada
 }
 
 type Session = {
@@ -38,6 +52,8 @@ type Session = {
 	offline: boolean, -- true = DataStore indisponível, não salva
 	loaded: BindableEvent,
 	isLoaded: boolean,
+	granting: boolean, -- gravando uma compra: mudanças esperam na fila e o autosave não grava
+	pending: { (Profile) -> () },
 }
 
 type Stored = {
@@ -48,6 +64,8 @@ type Stored = {
 local Data = {}
 
 local sessions: { [Player]: Session } = {}
+local changedCallbacks: { (Player, Profile) -> () } = {}
+local grantNow: (Player, Session, string, (Profile) -> boolean) -> boolean
 local store: DataStore? = nil
 
 local function newProfile(): Profile
@@ -60,6 +78,13 @@ local function newProfile(): Profile
 		silver = 0,
 		fragments = {},
 		itemLevels = {},
+		chests = {},
+		relics = {},
+		equipped = {},
+		cosmetics = {},
+		purchases = {},
+		matchesSinceChest = 0,
+		lastDailyWinDay = 0,
 	}
 end
 
@@ -83,7 +108,25 @@ local function publish(player: Player, session: Session)
 	player:SetAttribute("Rating", profile.rank)
 	player:SetAttribute("MatchesPlayed", profile.matches)
 	player:SetAttribute("Wins", profile.wins)
+	player:SetAttribute("Silver", profile.silver)
 	player:SetAttribute("DataLoaded", session.isLoaded)
+end
+
+local function notifyChanged(player: Player, profile: Profile)
+	for _, callback in changedCallbacks do
+		task.spawn(callback, player, profile)
+	end
+end
+
+local function deepCopy(value: any): any
+	if type(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for key, item in value do
+		copy[key] = deepCopy(item)
+	end
+	return copy
 end
 
 -- Lê o perfil e põe a trava desta sessão. Devolve nil se outro servidor ainda está com ele.
@@ -125,6 +168,9 @@ local function save(player: Player, release: boolean)
 	if not session.dirty and not release then
 		return
 	end
+	while session.granting do
+		task.wait(0.1) -- uma compra está gravando: espera para não gravar o perfil sem ela
+	end
 	local profile = session.profile
 	local ok, err = pcall(function()
 		dataStore:UpdateAsync(keyFor(player), function(old: Stored?): Stored?
@@ -154,6 +200,8 @@ local function onPlayerAdded(player: Player)
 		offline = store == nil,
 		loaded = loaded,
 		isLoaded = false,
+		granting = false,
+		pending = {},
 	}
 	sessions[player] = session
 
@@ -185,6 +233,7 @@ local function onPlayerAdded(player: Player)
 	session.isLoaded = true
 	publish(player, session)
 	loaded:Fire()
+	notifyChanged(player, session.profile)
 end
 
 local function onPlayerRemoving(player: Player)
@@ -227,9 +276,104 @@ function Data.update(player: Player, change: (Profile) -> ())
 	if session == nil or not session.isLoaded then
 		return
 	end
+	if session.granting then
+		table.insert(session.pending, change) -- aplica depois que a compra gravar
+		return
+	end
 	change(session.profile)
 	session.dirty = true
 	publish(player, session)
+	notifyChanged(player, session.profile)
+end
+
+function Data.onChanged(callback: (Player, Profile) -> ())
+	table.insert(changedCallbacks, callback)
+end
+
+function Data.hasCosmetic(player: Player, id: string): boolean
+	local profile = Data.get(player)
+	return profile ~= nil and profile.cosmetics[id] == true
+end
+
+function Data.grantPurchaseOnce(player: Player, purchaseId: string, grant: (Profile) -> boolean): boolean
+	local session = sessions[player]
+	if session == nil or not session.isLoaded then
+		return false
+	end
+	while session.granting do
+		task.wait(0.1) -- uma compra de cada vez
+	end
+	if sessions[player] ~= session then
+		return false
+	end
+	if table.find(session.profile.purchases, purchaseId) ~= nil then
+		return true -- já entregue
+	end
+	session.granting = true
+	local result = grantNow(player, session, purchaseId, grant)
+	session.granting = false
+	-- Mudanças que chegaram durante a gravação.
+	local pending = session.pending
+	session.pending = {}
+	if #pending > 0 and sessions[player] == session then
+		for _, change in pending do
+			change(session.profile)
+		end
+		session.dirty = true
+		publish(player, session)
+		notifyChanged(player, session.profile)
+	end
+	return result
+end
+
+grantNow = function(player: Player, session: Session, purchaseId: string, grant: (Profile) -> boolean): boolean
+	local copy: Profile = deepCopy(session.profile)
+	local ok, granted = pcall(grant, copy)
+	if not ok then
+		warn("[Data] erro na entrega da compra", player.UserId, granted)
+		return false
+	end
+	if not granted then
+		return false
+	end
+	table.insert(copy.purchases, purchaseId)
+	while #copy.purchases > DataConfig.MAX_PURCHASE_IDS do
+		table.remove(copy.purchases, 1)
+	end
+
+	local dataStore = store
+	if session.offline or dataStore == nil then
+		-- Sem DataStore só entrega no Studio (teste de compra); em produção espera o Roblox tentar de novo.
+		if not RunService:IsStudio() then
+			return false
+		end
+	else
+		local saved = false
+		local saveOk, err = pcall(function()
+			dataStore:UpdateAsync(keyFor(player), function(old: Stored?): Stored?
+				local stored: Stored = old or {}
+				local lock = stored.lock
+				if lock ~= nil and lock.jobId ~= game.JobId then
+					saved = false
+					return nil -- outro servidor assumiu o perfil
+				end
+				saved = true
+				return { profile = copy, lock = { jobId = game.JobId, time = os.time() } }
+			end)
+		end)
+		if not saveOk or not saved then
+			warn("[Data] compra não gravada, o Roblox tenta de novo:", player.UserId, err)
+			return false
+		end
+	end
+	if sessions[player] ~= session then
+		return true -- gravou, mas o jogador saiu no meio
+	end
+	session.profile = copy
+	session.dirty = session.offline -- gravado agora (ou offline no Studio)
+	publish(player, session)
+	notifyChanged(player, copy)
+	return true
 end
 
 function Data.getRank(player: Player): number

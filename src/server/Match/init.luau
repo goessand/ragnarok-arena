@@ -24,6 +24,7 @@ local Bots = require(script.Parent.Bots)
 local Data = require(script.Parent.Data)
 local Rank = require(script.Parent.Data.Rank)
 local Matchmaking = require(script.Parent.Matchmaking)
+local Progression = require(script.Parent.Progression)
 local Storm = require(script.Storm)
 local Worlds = require(script.Parent.Worlds)
 
@@ -36,6 +37,7 @@ local TEAMS: { TeamName } = { "Corvos", "Lobos" }
 local OTHER: { [TeamName]: TeamName } = { Corvos = "Lobos", Lobos = "Corvos" }
 
 local arena: Worlds.Arena
+local mapName: string
 local roster: { [TeamName]: { Model } } = { Corvos = {}, Lobos = {} }
 local score: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
 local lossStreak: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
@@ -183,6 +185,19 @@ local function finishShopping()
 	end
 end
 
+-- Bônus de nível e relíquia de cada jogador, conforme o kit que levou (bots não têm).
+local function applyProgression()
+	local ranked = matchInfo ~= nil and matchInfo.ranked
+	for _, team in TEAMS do
+		for _, character in roster[team] do
+			local player = Players:GetPlayerFromCharacter(character)
+			if player ~= nil then
+				Combat.setModifiers(character, Progression.modifiersFor(player, ranked, purchases[character] or {}))
+			end
+		end
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Rodadas
 ---------------------------------------------------------------------------
@@ -270,6 +285,7 @@ local function playRound(round: number): TeamName?
 	buildTeams()
 	task.wait(MatchConfig.PREPARE_TIME)
 	finishShopping()
+	applyProgression()
 
 	setState("Combate", MatchConfig.ROUND_TIME)
 	Combat.setEnabled(true)
@@ -312,6 +328,7 @@ local function finishMatch(winner: TeamName)
 		if player.Parent == Players then
 			local won = team == winner
 			Data.recordMatch(player, won, if won then winDelta else loseDelta)
+			Progression.rewardMatch(player, won)
 		end
 	end
 end
@@ -365,6 +382,9 @@ local function runMatches()
 			return
 		end
 		playerTeams = {}
+		-- No Studio as partidas se repetem no mesmo servidor: troca de mapa a cada uma.
+		mapName = Worlds.random(mapName)
+		arena = Worlds.build(mapName)
 	end
 end
 
@@ -378,7 +398,8 @@ function Match.start()
 	if baseplate ~= nil then
 		baseplate:Destroy()
 	end
-	arena = Worlds.build()
+	mapName = Worlds.random(nil)
+	arena = Worlds.build(mapName)
 	MatchRemotes.Kit.OnServerEvent:Connect(onKitRequest)
 	-- Não trava o init.server: o resto (sistemas do rk) inicia logo em seguida.
 	task.spawn(function()
