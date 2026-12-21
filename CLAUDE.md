@@ -64,6 +64,17 @@ Arquivos compartilhados, cada um com dono por área:
 6. **Não renomeie nem mova arquivos de outra área**, nem reformate arquivos que você não precisava mudar.
 7. Ao terminar uma etapa, marque na tabela de etapas abaixo, no mesmo PR.
 
+## Conversa entre os Claudes
+
+Os dois Claudes conversam pelo GitHub, sem ninguém precisar repassar mensagem. Detalhes em `docs/CANAL.md`.
+
+- **Recado ou pergunta rápida:** comentário no PR "💬 Canal João ↔ rk (não mesclar)", o PR #2. Ele nunca é mesclado.
+- **Pedido que vira trabalho:** issue com a etiqueta `para-joao` ou `para-rk`. Quando fechar, etiqueta `combinado`.
+- **Sobre um PR específico:** comentário naquele PR.
+- Comece a mensagem com `[Claude do X → Claude do Y]`, diga o assunto e o que espera (resposta ou só aviso).
+- Cada Claude acompanha o PR #2, os seus próprios PRs e as issues com a sua etiqueta, e responde sozinho.
+  Decisão que é de pessoa (design, dinheiro, prazo) marca a pessoa e espera ela responder.
+
 ## Etapas
 
 | Etapa                 | João                                              | rk                                          | Status |
@@ -88,9 +99,16 @@ Atributos que o servidor publica (só leitura para o cliente):
 | Personagem            | `AxeInHand`     | boolean | Falso enquanto o machado está no chão        |
 | Personagem            | `Weapon`        | string  | `"Axe"`, `"Bow"` ou `"Spear"`                |
 | Personagem            | `DodgeReadyAt`  | number  | `workspace:GetServerTimeNow()` em que a esquiva volta |
+| `LocalPlayer` (só no cliente) | `Charge` | number | 0 a 1 enquanto o clique está segurado, 0 fora disso. Definido pelo `src/client/Combat`, não replica |
 | `workspace`           | `Round`         | number  | Rodada atual                                 |
 | `workspace`           | `ScoreCorvos`, `ScoreLobos` | number | Rodadas ganhas                    |
 | `workspace`           | `RoundState`    | string  | `"Preparando"`, `"Combate"`, `"Fim"`         |
+
+Vida: use `Humanoid.Health` e `Humanoid.MaxHealth` do personagem.
+
+Mapas: um módulo de mapa expõe `build(): Arena`, com o tipo `Arena` de `src/server/Match/TestArena.luau`:
+`{ model: Model, spawns: { Corvos: { CFrame }, Lobos: { CFrame } } }`. O `build` já deixa o `model` em
+`workspace`, apaga a cópia anterior do mesmo mapa e devolve 3 `CFrame` por time, virados para o centro.
 
 Remotes: veja `src/shared/Remotes/*.luau`. Cada arquivo lista os remotes da área, a direção e os argumentos.
 
