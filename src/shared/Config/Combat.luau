@@ -71,6 +71,7 @@ local CombatConfig = {
 	},
 
 	WALK_SPEED = 16,
+	JUMP_HEIGHT = 7.2,
 }
 
 return CombatConfig

@@ -1,20 +1,24 @@
 --!strict
 -- Partida: monta os times (jogadores + bots), roda as rodadas e conta o placar. Dono: João.
--- Versão do protótipo (etapa 1): sem compra de kit, sem nevasca e sem reerguer aliado (etapa 2).
+-- Etapa 2: compra de kit por pontos na fase "Preparando", nevasca e time que não tem ninguém de pé perde.
 --
 -- API pública:
 --   Match.start()
 --
--- Publica no workspace os atributos Round, ScoreCorvos, ScoreLobos e RoundState (ver CLAUDE.md).
+-- Publica no workspace: Round, ScoreCorvos, ScoreLobos, RoundState, PointsCorvos, PointsLobos.
+-- Publica no personagem (via Combat): Kit, Downed, ReviveProgress.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local KitConfig = require(Shared.Config.Kit)
 local MatchConfig = require(Shared.Config.Match)
+local MatchRemotes = require(Shared.Remotes.Match)
 local Types = require(Shared.Types)
 local Combat = require(script.Parent.Combat)
 local Bots = require(script.Parent.Bots)
+local Storm = require(script.Storm)
 local TestArena = require(script.TestArena)
 
 type TeamName = Types.TeamName
@@ -28,8 +32,13 @@ local OTHER: { [TeamName]: TeamName } = { Corvos = "Lobos", Lobos = "Corvos" }
 local arena: TestArena.Arena
 local roster: { [TeamName]: { Model } } = { Corvos = {}, Lobos = {} }
 local score: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
+local lossStreak: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
+local points: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
+local purchases: { [Model]: { string } } = {} -- itens comprados por personagem nesta rodada
+local roundState: RoundState = "Preparando"
 
 local function setState(state: RoundState)
+	roundState = state
 	workspace:SetAttribute("RoundState", state)
 end
 
@@ -39,10 +48,127 @@ local function publishScore(round: number)
 	workspace:SetAttribute("ScoreLobos", score.Lobos)
 end
 
+local function publishPoints()
+	workspace:SetAttribute("PointsCorvos", points.Corvos)
+	workspace:SetAttribute("PointsLobos", points.Lobos)
+end
+
+local function arenaCenter(): Vector3
+	local sum = Vector3.zero
+	local count = 0
+	for _, team in TEAMS do
+		for _, cframe in arena.spawns[team] do
+			sum += cframe.Position
+			count += 1
+		end
+	end
+	local center = sum / math.max(count, 1)
+	return Vector3.new(center.X, 0, center.Z)
+end
+
+---------------------------------------------------------------------------
+-- Kit
+---------------------------------------------------------------------------
+
+local function countOf(list: { string }, item: string): number
+	local count = 0
+	for _, name in list do
+		if name == item then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function tryBuy(character: Model, item: string): boolean
+	local team = Combat.getTeam(character)
+	local info = KitConfig.ITEMS[item]
+	local list = purchases[character]
+	if team == nil or info == nil or list == nil then
+		return false
+	end
+	if points[team] < info.cost or countOf(list, item) >= info.maxPerPlayer then
+		return false
+	end
+	points[team] -= info.cost
+	table.insert(list, item)
+	Combat.setKit(character, list)
+	publishPoints()
+	return true
+end
+
+local function trySell(character: Model, item: string): boolean
+	local team = Combat.getTeam(character)
+	local info = KitConfig.ITEMS[item]
+	local list = purchases[character]
+	if team == nil or info == nil or list == nil then
+		return false
+	end
+	local index = table.find(list, item)
+	if index == nil then
+		return false
+	end
+	table.remove(list, index)
+	points[team] += info.cost
+	Combat.setKit(character, list)
+	publishPoints()
+	return true
+end
+
+local function onKitRequest(player: Player, request: unknown)
+	if roundState ~= "Preparando" or typeof(request) ~= "table" then
+		return
+	end
+	local character = player.Character
+	if character == nil or purchases[character] == nil then
+		return
+	end
+	local data = request :: { [string]: unknown }
+	local item = data.item
+	if typeof(item) ~= "string" or KitConfig.ITEMS[item :: string] == nil then
+		return
+	end
+	if data.kind == "buy" then
+		tryBuy(character, item :: string)
+	elseif data.kind == "sell" then
+		trySell(character, item :: string)
+	end
+end
+
+-- No fim da compra: quem não comprou nada (jogador ausente e bots) leva o kit padrão da vaga,
+-- e os bots gastam o que sobrar.
+local function finishShopping()
+	for _, team in TEAMS do
+		for slot, character in roster[team] do
+			local list = purchases[character]
+			if list ~= nil and #list == 0 then
+				local loadout = KitConfig.DEFAULT_LOADOUTS[(slot - 1) % #KitConfig.DEFAULT_LOADOUTS + 1]
+				for _, item in loadout do
+					tryBuy(character, item)
+				end
+			end
+		end
+		for _, character in roster[team] do
+			if character:GetAttribute("IsBot") == true then
+				local bought = true
+				while bought do
+					bought = tryBuy(character, KitConfig.BOT_EXTRA_ITEM)
+				end
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Rodadas
+---------------------------------------------------------------------------
+
 -- Divide os jogadores entre os times, equilibrando, e completa com bots.
 local function buildTeams()
 	Bots.clear()
+	Combat.clearWorld()
 	roster = { Corvos = {}, Lobos = {} }
+	purchases = {}
 	local humans: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
 
 	for _, player in Players:GetPlayers() do
@@ -58,6 +184,7 @@ local function buildTeams()
 			character:PivotTo(arena.spawns[team][slot])
 			Combat.register(character, team, player)
 			table.insert(roster[team], character)
+			purchases[character] = {}
 		end
 	end
 
@@ -65,14 +192,15 @@ local function buildTeams()
 		for slot = humans[team] + 1, MatchConfig.TEAM_SIZE do
 			local bot = Bots.spawn(team, arena.spawns[team][slot], nil)
 			table.insert(roster[team], bot)
+			purchases[bot] = {}
 		end
 	end
 end
 
-local function aliveCount(team: TeamName): number
+local function standingCount(team: TeamName): number
 	local count = 0
 	for _, character in roster[team] do
-		if Combat.isAlive(character) then
+		if Combat.isStanding(character) then
 			count += 1
 		end
 	end
@@ -83,7 +211,7 @@ local function totalHealth(team: TeamName): number
 	local total = 0
 	for _, character in roster[team] do
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if humanoid ~= nil and Combat.isAlive(character) then
+		if humanoid ~= nil and Combat.isStanding(character) then
 			total += humanoid.Health
 		end
 	end
@@ -93,14 +221,33 @@ end
 local function playRound(round: number): TeamName?
 	setState("Preparando")
 	publishScore(round)
+	Storm.stop()
+	for _, team in TEAMS do
+		local bonus = 0
+		if lossStreak[team] >= 2 then
+			bonus = KitConfig.LOSS_STREAK_BONUS
+		elseif lossStreak[team] == 1 then
+			bonus = KitConfig.LOSS_BONUS
+		end
+		points[team] = KitConfig.TEAM_POINTS + bonus
+	end
+	publishPoints()
+	Combat.setEnabled(false)
 	buildTeams()
 	task.wait(MatchConfig.PREPARE_TIME)
+	finishShopping()
 
 	setState("Combate")
-	local deadline = os.clock() + MatchConfig.ROUND_TIME
-	while os.clock() < deadline do
+	Combat.setEnabled(true)
+	local startedAt = os.clock()
+	local stormStarted = false
+	while os.clock() - startedAt < MatchConfig.ROUND_TIME do
+		if not stormStarted and os.clock() - startedAt >= MatchConfig.Storm.START_AFTER then
+			stormStarted = true
+			Storm.begin(arenaCenter())
+		end
 		for _, team in TEAMS do
-			if aliveCount(team) == 0 then
+			if standingCount(team) == 0 then
 				return OTHER[team]
 			end
 		end
@@ -118,12 +265,16 @@ end
 local function runMatches()
 	while true do
 		score = { Corvos = 0, Lobos = 0 }
+		lossStreak = { Corvos = 0, Lobos = 0 }
 		local round = 0
 		while score.Corvos < MatchConfig.ROUNDS_TO_WIN and score.Lobos < MatchConfig.ROUNDS_TO_WIN do
 			round += 1
 			local winner = playRound(round)
+			Storm.stop()
 			if winner ~= nil then
 				score[winner] += 1
+				lossStreak[winner] = 0
+				lossStreak[OTHER[winner]] += 1
 			end
 			publishScore(round)
 			setState("Fim")
@@ -136,6 +287,7 @@ end
 function Match.start()
 	Players.CharacterAutoLoads = false
 	arena = TestArena.build()
+	MatchRemotes.Kit.OnServerEvent:Connect(onKitRequest)
 	-- Espera o primeiro jogador entrar (no Studio, quem apertou Play).
 	if #Players:GetPlayers() == 0 then
 		Players.PlayerAdded:Wait()

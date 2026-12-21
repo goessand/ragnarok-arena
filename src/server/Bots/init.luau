@@ -7,7 +7,8 @@
 --   Bots.spawn(team: TeamName, at: CFrame, difficulty: string?): Model
 --   Bots.clear()
 --
--- Estados: Patrulha, Combate, Flanco, Recuo, BuscarMachado. A defesa (escudo ou esquiva)
+-- Estados: Patrulha, Combate, Flanco, Recuo, BuscarMachado, Reerguer (aliado caído),
+-- FugirDaNevasca e Caido. Também usam hidromel, corno e runa do kit. A defesa (escudo ou esquiva)
 -- é uma reação ao aviso de ataque do inimigo, com tempo de reação conforme a dificuldade.
 
 local Players = game:GetService("Players")
@@ -16,13 +17,14 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local BotsConfig = require(Shared.Config.Bots)
+local MatchConfig = require(Shared.Config.Match)
 local CombatConfig = require(Shared.Config.Combat)
 local Types = require(Shared.Types)
 local Combat = require(script.Parent.Combat)
 
 type TeamName = Types.TeamName
 type WeaponName = Types.WeaponName
-type State = "Patrulha" | "Combate" | "Flanco" | "Recuo" | "BuscarMachado"
+type State = "Patrulha" | "Combate" | "Flanco" | "Recuo" | "BuscarMachado" | "Reerguer" | "FugirDaNevasca" | "Caido"
 
 type Brain = {
 	character: Model,
@@ -90,6 +92,9 @@ local function findTarget(brain: Brain): (Model?, BasePart?)
 			local root = rootOf(character)
 			if root ~= nil then
 				local distance = (root.Position - brain.root.Position).Magnitude
+				if Combat.isDowned(character) then
+					distance += BotsConfig.DOWNED_TARGET_PENALTY -- prefere quem ainda está de pé
+				end
 				if distance < bestDistance and hasLineOfSight(brain, character, root) then
 					best = character
 					bestRoot = root
@@ -161,20 +166,107 @@ local function moveTo(brain: Brain, point: Vector3)
 	brain.lastPosition = brain.root.Position
 end
 
+-- Aliado caído mais perto, se houver.
+local function downedAlly(brain: Brain): BasePart?
+	local best: BasePart? = nil
+	local bestDistance = BotsConfig.REVIVE_SEARCH_RANGE
+	for _, character in Combat.getFighters() do
+		if character ~= brain.character and Combat.getTeam(character) == brain.team and Combat.isDowned(character) then
+			local root = rootOf(character)
+			if root ~= nil then
+				local distance = (root.Position - brain.root.Position).Magnitude
+				if distance < bestDistance then
+					best = root
+					bestDistance = distance
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- Ponto seguro se o bot estiver fora (ou na beira) da nevasca.
+local function stormEscape(brain: Brain): Vector3?
+	if workspace:GetAttribute("StormActive") ~= true then
+		return nil
+	end
+	local center = workspace:GetAttribute("StormCenter")
+	local radius = workspace:GetAttribute("StormRadius")
+	if typeof(center) ~= "Vector3" or typeof(radius) ~= "number" then
+		return nil
+	end
+	local offset = brain.root.Position - center
+	local flatOffset = Vector3.new(offset.X, 0, offset.Z)
+	if flatOffset.Magnitude < radius - BotsConfig.STORM_MARGIN then
+		return nil
+	end
+	return center + flat(flatOffset) * math.max(radius * 0.5, 0)
+end
+
+local function useItems(brain: Brain, target: Model?, targetRoot: BasePart?)
+	local c = brain.character
+	local humanoid = brain.humanoid
+	if humanoid.Health < humanoid.MaxHealth * 0.5 and Combat.hasItem(c, "Mead") then
+		Combat.useItem(c, "Mead")
+	end
+	if target ~= nil and targetRoot ~= nil then
+		local distance = (targetRoot.Position - brain.root.Position).Magnitude
+		if Combat.hasItem(c, "Horn") and distance < 35 then
+			Combat.useItem(c, "Horn")
+		end
+		if Combat.hasItem(c, "Rune") and distance < 14 and random:NextNumber() < 0.3 then
+			Combat.useItem(c, "Rune")
+		end
+	end
+end
+
 local function think(brain: Brain)
 	local c = brain.character
 	local now = os.clock()
+	if workspace:GetAttribute("RoundState") ~= "Combate" then
+		brain.humanoid:MoveTo(brain.root.Position)
+		return
+	end
+	if Combat.isDowned(c) then
+		-- Caído: arrasta-se até o aliado mais perto.
+		brain.state = "Caido"
+		local closest: BasePart? = nil
+		local closestDistance = math.huge
+		for _, character in Combat.getFighters() do
+			if character ~= c and Combat.getTeam(character) == brain.team and Combat.isStanding(character) then
+				local root = rootOf(character)
+				if root ~= nil and (root.Position - brain.root.Position).Magnitude < closestDistance then
+					closest = root
+					closestDistance = (root.Position - brain.root.Position).Magnitude
+				end
+			end
+		end
+		if closest ~= nil then
+			brain.humanoid.AutoRotate = true
+			brain.humanoid:MoveTo(closest.Position)
+		end
+		return
+	end
 	if now < brain.busyUntil then
 		return
 	end
 	local target, targetRoot = findTarget(brain)
+	useItems(brain, target, targetRoot)
+	local escape = stormEscape(brain)
+	local ally = downedAlly(brain)
 	brain.target = target
 	local health = brain.humanoid.Health
 	local axeInHand = c:GetAttribute("AxeInHand") == true
 	local axeDrop = Combat.getAxeDrop(c)
 
+	local enemyClose = targetRoot ~= nil and (targetRoot.Position - brain.root.Position).Magnitude < BotsConfig.REVIVE_SAFE_DISTANCE
+
 	-- Escolha de estado
-	if health < BotsConfig.RETREAT_HEALTH and target ~= nil then
+	if escape ~= nil then
+		brain.state = "FugirDaNevasca"
+	elseif ally ~= nil and not enemyClose then
+		brain.state = "Reerguer"
+	elseif health < BotsConfig.RETREAT_HEALTH and target ~= nil then
 		brain.state = "Recuo"
 	elseif brain.state == "Recuo" and health < BotsConfig.RETURN_HEALTH and target ~= nil then
 		brain.state = "Recuo"
@@ -195,7 +287,20 @@ local function think(brain: Brain)
 
 	local position = brain.root.Position
 
-	if brain.state == "Patrulha" then
+	if brain.state == "FugirDaNevasca" and escape ~= nil then
+		brain.humanoid.AutoRotate = true
+		moveTo(brain, escape)
+		return
+	elseif brain.state == "Reerguer" and ally ~= nil then
+		brain.humanoid.AutoRotate = true
+		local offset = brain.root.Position - ally.Position
+		if offset.Magnitude > MatchConfig.Downed.REVIVE_RADIUS * 0.6 then
+			moveTo(brain, ally.Position + flat(offset) * 2)
+		else
+			brain.humanoid:MoveTo(brain.root.Position) -- fica parado ao lado enquanto reergue
+		end
+		return
+	elseif brain.state == "Patrulha" then
 		-- Vai para o centro, onde a luta acontece.
 		local goal = Vector3.new(brain.strafeSign * 12, 0, 0)
 		moveTo(brain, goal)
@@ -221,7 +326,9 @@ local function think(brain: Brain)
 	if brain.state == "Recuo" then
 		-- Recua de costas para longe do alvo, atirando de arco se der.
 		moveTo(brain, position - toTarget * 12 + side * 6)
-		attack(brain, "Bow", targetRoot, math.clamp(distance / 80, 0.3, 1))
+		if Combat.hasItem(c, "Bow") then
+			attack(brain, "Bow", targetRoot, math.clamp(distance / 80, 0.3, 1))
+		end
 		return
 	end
 
@@ -232,7 +339,11 @@ local function think(brain: Brain)
 		moveTo(brain, flankPoint)
 		local behind = targetLook:Dot(flat(position - targetRoot.Position)) < 0
 		if behind and distance < CombatConfig.Weapons.Spear.meleeRange then
-			attack(brain, if axeInHand then "Axe" else "Spear", targetRoot, 0)
+			if axeInHand then
+				attack(brain, "Axe", targetRoot, 0)
+			elseif Combat.hasItem(c, "Spear") then
+				attack(brain, "Spear", targetRoot, 0)
+			end
 		end
 		return
 	end
@@ -240,12 +351,22 @@ local function think(brain: Brain)
 	-- Combate: escolhe a arma pela distância.
 	local axeThrow = BotsConfig.AXE_THROW_RANGE
 	local spearThrow = BotsConfig.SPEAR_THROW_RANGE
-	if distance > BotsConfig.BOW_MIN_RANGE then
+	local hasBow = Combat.hasItem(c, "Bow")
+	local hasSpear = Combat.hasItem(c, "Spear")
+	if distance > BotsConfig.BOW_MIN_RANGE and not hasBow then
+		-- Sem arco: aproxima em zigue-zague e tenta arremessar.
+		moveTo(brain, targetRoot.Position - toTarget * 4 + side * 5)
+		if axeInHand and distance <= axeThrow[2] and random:NextNumber() < 0.2 then
+			attack(brain, "Axe", targetRoot, 1)
+		elseif hasSpear and distance <= spearThrow[2] and random:NextNumber() < 0.2 then
+			attack(brain, "Spear", targetRoot, 1)
+		end
+	elseif distance > BotsConfig.BOW_MIN_RANGE then
 		-- Distância: arco, andando de lado para não ser alvo fácil.
 		moveTo(brain, position + side * 8 + toTarget * (if distance > 50 then 6 else 0))
 		if random:NextNumber() < 0.15 and axeInHand and distance <= axeThrow[2] then
 			attack(brain, "Axe", targetRoot, 1)
-		elseif random:NextNumber() < 0.12 and distance <= spearThrow[2] then
+		elseif hasSpear and random:NextNumber() < 0.12 and distance <= spearThrow[2] then
 			attack(brain, "Spear", targetRoot, 1)
 		else
 			local charge = math.clamp(distance / 80, 0.3, 1)
@@ -257,11 +378,11 @@ local function think(brain: Brain)
 		moveTo(brain, targetRoot.Position - toTarget * 4 + side * 3)
 		if axeInHand and distance <= CombatConfig.Weapons.Axe.meleeRange then
 			attack(brain, "Axe", targetRoot, 0)
-		elseif distance <= CombatConfig.Weapons.Spear.meleeRange then
+		elseif hasSpear and distance <= CombatConfig.Weapons.Spear.meleeRange then
 			attack(brain, "Spear", targetRoot, 0)
 		elseif axeInHand and distance >= axeThrow[1] and random:NextNumber() < 0.25 then
 			attack(brain, "Axe", targetRoot, 1)
-		elseif distance >= spearThrow[1] and random:NextNumber() < 0.2 then
+		elseif hasSpear and distance >= spearThrow[1] and random:NextNumber() < 0.2 then
 			attack(brain, "Spear", targetRoot, 1)
 		end
 	end
@@ -298,7 +419,7 @@ local function onWindup(attacker: Model, weapon: WeaponName, isThrow: boolean, d
 				return
 			end
 			local stamina = character:GetAttribute("Stamina")
-			local canBlock = typeof(stamina) == "number" and stamina > 30
+			local canBlock = typeof(stamina) == "number" and stamina > 30 and Combat.hasItem(character, "Shield")
 			if not isThrow and canBlock and random:NextNumber() < 0.6 then
 				brain.root.CFrame = CFrame.lookAt(brain.root.Position, brain.root.Position + flat(-offset))
 				Combat.setBlocking(character, true)

@@ -19,6 +19,10 @@ local BotsConfig = {
 	STRAFE_CHANGE_TIME = { 0.6, 1.4 },
 	FLANK_DISTANCE = 9,
 	DEFAULT_DIFFICULTY = "Medio",
+	DOWNED_TARGET_PENALTY = 40, -- inimigo caído conta como se estivesse este tanto mais longe
+	REVIVE_SEARCH_RANGE = 45, -- distância máxima para ir reerguer um aliado
+	REVIVE_SAFE_DISTANCE = 15, -- não vai reerguer se um inimigo estiver mais perto que isto
+	STORM_MARGIN = 6, -- começa a fugir da nevasca a esta distância da borda
 
 	Difficulties = {
 		Facil = { reactionTime = 0.6, aimError = 6, defendChance = 0.25, thinkInterval = 0.25 },

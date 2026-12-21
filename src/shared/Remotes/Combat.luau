@@ -6,6 +6,7 @@
 --   { kind = "block", active = boolean }
 --   { kind = "dodge" }
 --   { kind = "equip", weapon = "Axe" | "Bow" | "Spear" }
+--   { kind = "item", item = "Mead" | "Horn" | "Rune" }   -- usa um item de consumo do kit
 --
 -- Windup (servidor -> todos): aviso de ataque, para animação e efeito.
 --   (character: Model, weapon: string, duration: number)

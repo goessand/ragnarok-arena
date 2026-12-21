@@ -30,6 +30,12 @@ local WEAPON_KEYS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.Three] = "Spear",
 }
 
+local ITEM_KEYS: { [Enum.KeyCode]: string } = {
+	[Enum.KeyCode.E] = "Mead",
+	[Enum.KeyCode.F] = "Horn",
+	[Enum.KeyCode.R] = "Rune",
+}
+
 local CombatClient = {}
 
 local pressStartedAt: number? = nil
@@ -190,7 +196,10 @@ local function onInputBegan(input: InputObject, processed: boolean)
 		return
 	end
 	local weapon = WEAPON_KEYS[input.KeyCode]
-	if weapon ~= nil then
+	local item = ITEM_KEYS[input.KeyCode]
+	if item ~= nil then
+		CombatRemotes.Action:FireServer({ kind = "item", item = item })
+	elseif weapon ~= nil then
 		CombatRemotes.Action:FireServer({ kind = "equip", weapon = weapon })
 	elseif input.KeyCode == Enum.KeyCode.Q then
 		CombatRemotes.Action:FireServer({ kind = "dodge" })
