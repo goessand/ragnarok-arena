@@ -2,6 +2,9 @@
 -- Partida: monta os times (jogadores + bots), roda as rodadas e conta o placar. Dono: João.
 -- Etapa 2: compra de kit por pontos na fase "Preparando", nevasca e time que não tem ninguém de pé perde.
 --
+-- Etapa 3: só roda no servidor de partida (Matchmaking.isMatchServer, do rk). Pega os times de
+-- Matchmaking.getMatchInfo(), grava partida e rank no Data e devolve todos com Matchmaking.returnToLobby.
+--
 -- API pública:
 --   Match.start()
 --
@@ -18,6 +21,9 @@ local MatchRemotes = require(Shared.Remotes.Match)
 local Types = require(Shared.Types)
 local Combat = require(script.Parent.Combat)
 local Bots = require(script.Parent.Bots)
+local Data = require(script.Parent.Data)
+local Rank = require(script.Parent.Data.Rank)
+local Matchmaking = require(script.Parent.Matchmaking)
 local Storm = require(script.Storm)
 local Worlds = require(script.Parent.Worlds)
 
@@ -36,6 +42,22 @@ local lossStreak: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
 local points: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
 local purchases: { [Model]: { string } } = {} -- itens comprados por personagem nesta rodada
 local roundState: RoundState = "Preparando"
+local playerTeams: { [Player]: TeamName } = {} -- time de cada jogador humano nesta partida
+
+local matchInfo: Matchmaking.MatchInfo? = nil -- nil no Studio: times divididos aqui mesmo
+
+local function assignedTeam(player: Player): TeamName?
+	local info = matchInfo
+	if info == nil then
+		return nil
+	end
+	if table.find(info.teams.Corvos, player.UserId) ~= nil then
+		return "Corvos"
+	elseif table.find(info.teams.Lobos, player.UserId) ~= nil then
+		return "Lobos"
+	end
+	return nil
+end
 
 -- duration = segundos até a fase acabar (publica PhaseEndsAt para o relógio do HUD).
 local function setState(state: RoundState, duration: number)
@@ -174,10 +196,20 @@ local function buildTeams()
 	local humans: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
 
 	for _, player in Players:GetPlayers() do
-		local team: TeamName = if humans.Corvos <= humans.Lobos then "Corvos" else "Lobos"
+		local team: TeamName
+		if matchInfo ~= nil then
+			local assigned = assignedTeam(player)
+			if assigned == nil then
+				continue -- não faz parte desta partida
+			end
+			team = assigned
+		else
+			team = playerTeams[player] or (if humans.Corvos <= humans.Lobos then "Corvos" else "Lobos")
+		end
 		if humans[team] >= MatchConfig.TEAM_SIZE then
 			continue -- partida cheia: fica de fora até a próxima rodada
 		end
+		playerTeams[player] = team
 		local slot = humans[team] + 1
 		humans[team] = slot
 		player:LoadCharacterAsync()
@@ -264,6 +296,48 @@ local function playRound(round: number): TeamName?
 	return if corvos > lobos then "Corvos" else "Lobos"
 end
 
+-- Grava partida e rank de cada humano. Rank só muda na ranqueada.
+local function finishMatch(winner: TeamName)
+	local ranks: { [TeamName]: { number } } = { Corvos = {}, Lobos = {} }
+	for player, team in playerTeams do
+		if player.Parent == Players then
+			table.insert(ranks[team], Data.getRank(player))
+		end
+	end
+	local winDelta, loseDelta = 0, 0
+	if matchInfo ~= nil and matchInfo.ranked then
+		winDelta, loseDelta = Rank.delta(ranks[winner], ranks[OTHER[winner]])
+	end
+	for player, team in playerTeams do
+		if player.Parent == Players then
+			local won = team == winner
+			Data.recordMatch(player, won, if won then winDelta else loseDelta)
+		end
+	end
+end
+
+-- No servidor da partida, espera os jogadores listados pelo matchmaker (ou o tempo acabar).
+local function waitForPlayers()
+	local info = matchInfo
+	if info == nil then
+		return
+	end
+	local expected = #info.teams.Corvos + #info.teams.Lobos
+	local startedAt = os.clock()
+	while os.clock() - startedAt < MatchConfig.WAIT_FOR_PLAYERS_TIME do
+		local arrived = 0
+		for _, player in Players:GetPlayers() do
+			if assignedTeam(player) ~= nil then
+				arrived += 1
+			end
+		end
+		if arrived >= expected then
+			return
+		end
+		task.wait(0.5)
+	end
+end
+
 local function runMatches()
 	while true do
 		score = { Corvos = 0, Lobos = 0 }
@@ -283,11 +357,21 @@ local function runMatches()
 			setState("Fim", MatchConfig.END_ROUND_TIME + (if matchOver then MatchConfig.END_MATCH_TIME else 0))
 			task.wait(MatchConfig.END_ROUND_TIME)
 		end
+		local winner: TeamName = if score.Corvos >= MatchConfig.ROUNDS_TO_WIN then "Corvos" else "Lobos"
+		finishMatch(winner)
 		task.wait(MatchConfig.END_MATCH_TIME)
+		if matchInfo ~= nil then
+			Matchmaking.returnToLobby(Players:GetPlayers())
+			return
+		end
+		playerTeams = {}
 	end
 end
 
 function Match.start()
+	if not Matchmaking.isMatchServer() then
+		return -- servidor de lobby: quem cuida é o Lobby do rk
+	end
 	Players.CharacterAutoLoads = false
 	-- O template vazio do Studio vem com um Baseplate que atravessaria o mapa.
 	local baseplate = workspace:FindFirstChild("Baseplate")
@@ -296,11 +380,19 @@ function Match.start()
 	end
 	arena = Worlds.build()
 	MatchRemotes.Kit.OnServerEvent:Connect(onKitRequest)
-	-- Espera o primeiro jogador entrar (no Studio, quem apertou Play).
-	if #Players:GetPlayers() == 0 then
-		Players.PlayerAdded:Wait()
-	end
-	task.spawn(runMatches)
+	-- Não trava o init.server: o resto (sistemas do rk) inicia logo em seguida.
+	task.spawn(function()
+		-- Espera o primeiro jogador entrar (no Studio, quem apertou Play).
+		if #Players:GetPlayers() == 0 then
+			Players.PlayerAdded:Wait()
+		end
+		matchInfo = Matchmaking.getMatchInfo() -- pode esperar alguns segundos; nil no Studio
+		waitForPlayers()
+		for _, player in Players:GetPlayers() do
+			Data.waitFor(player, 10)
+		end
+		runMatches()
+	end)
 end
 
 return Match

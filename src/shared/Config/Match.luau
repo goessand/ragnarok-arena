@@ -8,6 +8,7 @@ local MatchConfig = {
 	ROUND_TIME = 150,
 	END_ROUND_TIME = 4,
 	END_MATCH_TIME = 10,
+	WAIT_FOR_PLAYERS_TIME = 20, -- servidor da partida espera os jogadores do matchmaker por até isto
 
 	Storm = {
 		START_AFTER = 60, -- segundos de combate até a nevasca começar

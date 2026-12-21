@@ -4,6 +4,7 @@
 local Server = script
 
 -- João
+require(Server.Data).start()
 require(Server.Combat).start()
 require(Server.Bots).start()
 require(Server.Match).start()

@@ -227,8 +227,15 @@ local function onRenderStep()
 		player:SetAttribute("Charge", charge)
 	end
 
-	local _, humanoid, root = getCharacter()
-	if humanoid == nil or root == nil then
+	local character, humanoid, root = getCharacter()
+	-- No lobby (ou sem time) não há câmera de ombro nem mouse preso.
+	local inLobby = workspace:GetAttribute("ServerKind") == "Lobby"
+		or (character ~= nil and character:GetAttribute("Team") == nil)
+	if humanoid == nil or root == nil or inLobby then
+		if humanoid ~= nil then
+			humanoid.AutoRotate = true
+			humanoid.CameraOffset = Vector3.zero
+		end
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		return
 	end
