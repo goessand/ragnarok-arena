@@ -101,6 +101,7 @@ Atributos que o servidor publica (só leitura para o cliente):
 | Personagem            | `DodgeReadyAt`  | number  | `workspace:GetServerTimeNow()` em que a esquiva volta |
 | Jogador (`Player`)    | `QueueState`    | string  | `"Parado"`, `"Procurando"`, `"Encontrada"` ou `"Erro"` (fila global, só no lobby) |
 | Jogador (`Player`)    | `QueueSince`    | number  | `workspace:GetServerTimeNow()` em que entrou na fila |
+| Jogador (`Player`)    | `Pass_<id>`     | boolean | Tem o Game Pass `<id>` de `Config/Shop.Passes` (publicado pelo `src/server/Shop`) |
 | `workspace`           | `ServerKind`    | string  | `"Lobby"` (servidor público) ou `"Match"` (servidor reservado da partida; no Studio, `Config/Matchmaking.STUDIO_SERVER_KIND`) |
 | Personagem            | `Kit`           | string  | Itens do kit separados por vírgula (`"Bow,Shield,Mead"`); item gasto sai |
 | Personagem            | `Downed`        | boolean | Caído, esperando um aliado reerguer          |
@@ -144,6 +145,10 @@ Para a Loja: dentro de `Data.grantPurchaseOnce(player, purchaseId, grant)` use `
 `addChest` ou `openChest` (e depois `showChestResult`); cosméticos em `profile.cosmetics[id] = true` e
 `Data.hasCosmetic(player, id)`. O `Match` dá baús no fim (`rewardMatch`) e aplica o bônus com
 `Combat.setModifiers` depois da compra de kit, e sorteia o mapa com `Worlds.random`.
+
+Loja (`src/server/Shop`, catálogo provisório em `Config/Shop.luau`): `ProcessReceipt` entrega Prata, baú (abre na
+hora e manda o `Result`) e cosmético por `Data.grantPurchaseOnce`; `Shop.hasPass(player, id)` para os Game Passes.
+Telas do rk em `src/client/UI`: `InventoryScreen` (baús, níveis, relíquias) e `RewardScreen` (o que saiu do baú).
 
 `Combat_Hit` manda `(victim, damage, position, kind, attacker)`; `attacker` é o personagem que acertou.
 

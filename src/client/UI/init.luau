@@ -1,5 +1,5 @@
 --!strict
--- HUD da luta, tela de compra de kit e tela do lobby. Dono: rk.
+-- HUD da luta, tela de compra de kit, tela do lobby, inventário e recompensas. Dono: rk.
 -- Só lê o estado que o servidor publica (atributos do CLAUDE.md) e o atributo local Charge;
 -- não muda nada no jogo.
 --
@@ -16,9 +16,12 @@ local Alerts = require(script.Alerts)
 local Allies = require(script.Allies)
 local Banner = require(script.Banner)
 local Crosshair = require(script.Crosshair)
+local InventoryScreen = require(script.InventoryScreen)
 local LobbyScreen = require(script.LobbyScreen)
 local KitScreen = require(script.KitScreen)
 local KillFeed = require(script.KillFeed)
+local Progress = require(script.Progress)
+local RewardScreen = require(script.RewardScreen)
 local Scoreboard = require(script.Scoreboard)
 local State = require(script.State)
 local Theme = require(script.Theme)
@@ -65,6 +68,11 @@ function UI.start()
 		return
 	end
 	started = true
+
+	-- Progressão (Inventory/Result do João): o inventário e a janela do baú ficam em ScreenGuis próprios
+	Progress.start()
+	InventoryScreen.start()
+	RewardScreen.start()
 
 	local first = State.read()
 	local gui = createGui()
