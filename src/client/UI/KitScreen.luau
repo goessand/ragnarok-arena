@@ -185,7 +185,8 @@ function KitScreen.new(parent: Instance): KitScreen
 			end
 
 			pointsLabel.Text = string.format("%d pontos", snapshot.teamPoints)
-			local left = math.max(MatchConfig.PREPARE_TIME - (os.clock() - stateStartedAt), 0)
+			-- PhaseEndsAt do servidor; sem ele, estima pelo tempo da fase na config
+			local left = snapshot.phaseLeft or math.max(MatchConfig.PREPARE_TIME - (os.clock() - stateStartedAt), 0)
 			timerLabel.Text = string.format("a luta começa em %d s", math.ceil(left))
 
 			for _, row in rows do
