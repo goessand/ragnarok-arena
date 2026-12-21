@@ -8,6 +8,7 @@ local DataConfig = {
 	LOAD_RETRIES = 3,
 	RETRY_DELAY = 2,
 	SESSION_LOCK_TIMEOUT = 300, -- trava de sessão de outro servidor expira depois disto (segundos)
+	MAX_PURCHASE_IDS = 200, -- quantos PurchaseId de compras Robux o perfil guarda para não entregar duas vezes
 
 	START_RANK = 1000,
 	MIN_RANK = 0,
