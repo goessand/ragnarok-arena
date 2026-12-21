@@ -4,9 +4,9 @@
 local Server = script
 
 -- João
--- (sistemas entram aqui a partir da etapa 1)
+require(Server.Combat).start()
+require(Server.Bots).start()
+require(Server.Match).start()
 
 -- rk
--- (sistemas entram aqui a partir da etapa 1)
-
-local _ = Server
+-- (Lobby, Matchmaking, Worlds e Shop entram aqui)

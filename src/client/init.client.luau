@@ -4,9 +4,7 @@
 local Client = script
 
 -- João
--- (sistemas entram aqui a partir da etapa 1)
+require(Client.Combat).start()
 
 -- rk
--- (sistemas entram aqui a partir da etapa 1)
-
-local _ = Client
+require(Client.UI).start()

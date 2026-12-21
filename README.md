@@ -16,4 +16,5 @@ PvP viking 3v3 para Roblox. Leia o `CLAUDE.md` antes de mexer no código.
 | Clique esquerdo   | Toque: golpe. Segure e solte: arremesso (machado, lança) ou tiro carregado (arco) |
 | Clique direito    | Segura o escudo                                          |
 | Q                 | Esquiva na direção em que você anda                      |
+| E, F, R           | Hidromel, corno de guerra, runa de armadilha (se estiver no kit) |
 | Ctrl esquerdo     | Solta o mouse para clicar na interface                   |
