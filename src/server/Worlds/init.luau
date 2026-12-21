@@ -6,6 +6,7 @@
 --   Worlds.NAMES: { string }              -- mapas prontos, na ordem de rotação
 --   Worlds.build(name: string?): Arena    -- monta o mapa (o primeiro da lista se faltar o nome)
 --                                         -- e apaga o mapa montado antes, se for outro
+--   Worlds.random(except: string?): string -- sorteia um nome de Worlds.NAMES, evitando `except`
 
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 
@@ -20,11 +21,14 @@ type MapModule = {
 
 local MAPS: { [string]: MapModule } = {
 	Fiorde = require(script.Fiorde) :: MapModule,
+	Aldeia = require(script.Aldeia) :: MapModule,
+	PonteDeGelo = require(script.PonteDeGelo) :: MapModule,
+	Templo = require(script.Templo) :: MapModule,
 }
 
 local Worlds = {}
 
-Worlds.NAMES = { "Fiorde" }
+Worlds.NAMES = { "Fiorde", "Aldeia", "PonteDeGelo", "Templo" }
 
 local current: Model? = nil
 
@@ -39,6 +43,19 @@ function Worlds.build(name: string?): Arena
 	local arena = map.build()
 	current = arena.model
 	return arena
+end
+
+function Worlds.random(except: string?): string
+	local options: { string } = {}
+	for _, name in Worlds.NAMES do
+		if name ~= except then
+			table.insert(options, name)
+		end
+	end
+	if #options == 0 then
+		return Worlds.NAMES[1]
+	end
+	return options[math.random(1, #options)]
 end
 
 return Worlds

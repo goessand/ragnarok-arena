@@ -13,6 +13,7 @@
 local Lighting = game:GetService("Lighting")
 
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
+local Pieces = require(script.Parent.Pieces)
 
 export type Arena = {
 	model: Model,
@@ -328,18 +329,7 @@ local function setLighting()
 	Lighting.FogColor = Color3.fromRGB(195, 208, 225)
 	Lighting.FogEnd = 400
 
-	local atmosphere = Lighting:FindFirstChild("AtmosferaFiorde")
-	if atmosphere == nil then
-		local created = Instance.new("Atmosphere")
-		created.Name = "AtmosferaFiorde"
-		created.Density = 0.32
-		created.Offset = 0.1
-		created.Color = Color3.fromRGB(200, 214, 230)
-		created.Decay = Color3.fromRGB(120, 135, 160)
-		created.Glare = 0
-		created.Haze = 1.6
-		created.Parent = Lighting
-	end
+	Pieces.atmosphere("AtmosferaFiorde", 0.32, Color3.fromRGB(200, 214, 230), Color3.fromRGB(120, 135, 160), 1.6)
 end
 
 -- Neve caindo sobre a área jogável.
