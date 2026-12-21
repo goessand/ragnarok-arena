@@ -58,10 +58,31 @@ local STATE_ERROR = "Erro"
 local Matchmaking = {}
 
 local isStudio = RunService:IsStudio()
-local queueMap = MemoryStoreService:GetSortedMap("FilaGlobal")
-local assignmentMap = MemoryStoreService:GetSortedMap("Atribuicoes")
-local matchMap = MemoryStoreService:GetSortedMap("Partidas")
-local leaderMap = MemoryStoreService:GetSortedMap("LiderDaFila")
+-- Lugar não publicado (arquivo aberto no Studio) não tem MemoryStore: GetSortedMap dá erro e derrubaria o
+-- servidor inteiro ao carregar este módulo. Nesse caso usa um mapa que falha em cada chamada; todas as
+-- chamadas já ficam dentro de pcall, então a fila só mostra "Erro" e o resto do jogo roda.
+local function sortedMap(name: string): MemoryStoreSortedMap
+	local ok, map = pcall(function()
+		return MemoryStoreService:GetSortedMap(name)
+	end)
+	if ok then
+		return map
+	end
+	warn("[Matchmaking] MemoryStore indisponível (publique o lugar para usar a fila):", map)
+	local function unavailable(): any
+		error("MemoryStore indisponível")
+	end
+	return (setmetatable({}, {
+		__index = function()
+			return unavailable
+		end,
+	}) :: any) :: MemoryStoreSortedMap
+end
+
+local queueMap = sortedMap("FilaGlobal")
+local assignmentMap = sortedMap("Atribuicoes")
+local matchMap = sortedMap("Partidas")
+local leaderMap = sortedMap("LiderDaFila")
 
 local queued: { [Player]: Entry } = {}
 local lastRequestAt: { [Player]: number } = {}

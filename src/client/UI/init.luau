@@ -25,6 +25,7 @@ local RewardScreen = require(script.RewardScreen)
 local Scoreboard = require(script.Scoreboard)
 local State = require(script.State)
 local Theme = require(script.Theme)
+local TouchControls = require(script.TouchControls)
 local Vitals = require(script.Vitals)
 local Weapons = require(script.Weapons)
 
@@ -88,6 +89,7 @@ function UI.start()
 	local scoreboard = Scoreboard.new(gui, first.roundsToWin, first.teamSize)
 	local vitals = Vitals.new(gui)
 	local weapons = Weapons.new(gui)
+	local touchControls = TouchControls.new(gui)
 
 	-- Combat_Hit: (victim, damage, position, kind, attacker?)
 	CombatRemotes.Hit.OnClientEvent:Connect(function(victim: unknown, _damage: unknown, _position: unknown, kind: unknown, attacker: unknown)
@@ -126,6 +128,7 @@ function UI.start()
 		alerts.update(snapshot, dt)
 		lobbyScreen.update(snapshot)
 		kitScreen.update(snapshot)
+		touchControls.update(snapshot)
 	end)
 end
 

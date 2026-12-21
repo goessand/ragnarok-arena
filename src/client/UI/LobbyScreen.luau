@@ -53,7 +53,6 @@ function LobbyScreen.new(parent: Instance): LobbyScreen
 	local detail = Build.label(panel, "Detalhe", "", UDim2.new(1, -24, 0, 16), UDim2.fromOffset(12, 34), 13)
 	detail.TextColor3 = Theme.TEXT_MUTED
 
-	-- Modal solta o mouse enquanto o lobby está na tela
 	local button = Instance.new("TextButton")
 	button.Name = "Jogar"
 	button.Size = UDim2.new(1, -24, 0, 50)
@@ -64,7 +63,6 @@ function LobbyScreen.new(parent: Instance): LobbyScreen
 	button.Font = Theme.FONT_TITLE
 	button.TextSize = 28
 	button.TextColor3 = Theme.PANEL
-	button.Modal = true
 	button.Parent = panel
 	Build.corner(button, 6)
 

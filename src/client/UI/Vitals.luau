@@ -2,6 +2,8 @@
 -- Vida e estamina, no canto de baixo à esquerda. Dono: rk.
 -- A barra de vida tem um rastro claro que desce devagar, para mostrar quanto dano você levou.
 
+local UserInputService = game:GetService("UserInputService")
+
 local Build = require(script.Parent.Build)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -15,13 +17,16 @@ export type Vitals = {
 	update: (snapshot: State.Snapshot, dt: number) -> (),
 }
 
+local TOUCH_TOP = 110 -- abaixo dos botões do Roblox no topo da tela
+
 function Vitals.new(parent: Instance): Vitals
 	local panel = Build.frame(
 		parent,
 		"Vitais",
 		UDim2.fromOffset(WIDTH, 78),
-		UDim2.new(0, Theme.EDGE_PADDING, 1, -Theme.EDGE_PADDING),
-		Vector2.new(0, 1)
+		-- No toque o canto de baixo à esquerda é do analógico do Roblox: a vida sobe para baixo da barra do topo
+		if UserInputService.TouchEnabled then UDim2.new(0, Theme.EDGE_PADDING, 0, TOUCH_TOP) else UDim2.new(0, Theme.EDGE_PADDING, 1, -Theme.EDGE_PADDING),
+		if UserInputService.TouchEnabled then Vector2.zero else Vector2.new(0, 1)
 	)
 	Build.corner(panel, 6)
 	local edge = Build.stroke(panel, Theme.EDGE, 1, 0.6)
