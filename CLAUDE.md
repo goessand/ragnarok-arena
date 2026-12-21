@@ -1,0 +1,119 @@
+# Ragnarök Arena: guia do projeto
+
+PvP viking 3v3 em terceira pessoa no Roblox: machado de arremesso, arco, lança, escudo e esquiva, rodadas
+curtas, kit montado em time, fila global por rank e bots para completar partidas. Público 16+.
+Dois desenvolvedores (João e rk), cada um com o seu Claude, trabalham neste mesmo repositório.
+Responda e escreva comentários em português (pt-BR).
+
+Documento de design: `docs/DESIGN.md` (resumo) e o doc completo no link que está nele.
+
+## Estrutura (Rojo)
+
+| Pasta        | Vai para no Studio                           | O que fica aqui                     |
+|--------------|----------------------------------------------|-------------------------------------|
+| `src/server` | `ServerScriptService.Server`                 | Lógica autoritativa, dados, partida |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.Client`  | Interface, input, câmera, efeitos   |
+| `src/shared` | `ReplicatedStorage.Shared`                   | Configs, remotes, tipos             |
+| `assets`     | (não sincroniza)                             | Mapas e modelos exportados (.rbxm)  |
+
+Rode `rojo serve` e conecte pelo plugin do Rojo no Studio. O código vive nos arquivos, não no Studio:
+nunca edite scripts direto no Studio, senão a próxima sincronização apaga a mudança.
+Mapas e modelos são feitos no Studio e exportados como `.rbxm` para `assets/maps`.
+
+## Divisão de trabalho
+
+Regra geral: **João cuida do que acontece dentro da luta; rk cuida do que acontece em volta dela.**
+
+| Área                                   | Dono  | Pastas                                                 |
+|----------------------------------------|-------|--------------------------------------------------------|
+| Combate (armas, escudo, esquiva, dano) | João  | `src/server/Combat`, `src/client/Combat`               |
+| Bots                                   | João  | `src/server/Bots`                                      |
+| Partida (rodadas, kits, nevasca)       | João  | `src/server/Match`                                     |
+| Dados do jogador e rank                | João  | `src/server/Data`                                      |
+| Progressão (baús, fragmentos, níveis)  | João  | `src/server/Progression`                               |
+| Lobby e fila global (matchmaking)      | rk    | `src/server/Lobby`, `src/server/Matchmaking`           |
+| Mapas                                  | rk    | `src/server/Worlds`, `assets/maps`                     |
+| Interface e HUD                        | rk    | `src/client/UI`                                        |
+| Loja (Robux, passes, cosméticos)       | rk    | `src/server/Shop`, `src/client/Shop`                   |
+
+Arquivos compartilhados, cada um com dono por área:
+
+| Arquivo                              | Dono                    |
+|--------------------------------------|-------------------------|
+| `src/shared/Config/<Área>.luau`      | O dono da área          |
+| `src/shared/Remotes/<Área>.luau`     | O dono da área          |
+| `src/shared/Remotes/init.luau`       | Comum: só por PR revisado pelo outro |
+| `src/shared/Types.luau`              | Comum: só por PR revisado pelo outro |
+| `src/server/init.server.luau`, `src/client/init.client.luau` | Comum: cada um só acrescenta a linha que inicia o seu sistema |
+| `CLAUDE.md`, `default.project.json`  | Comum: só por PR revisado pelo outro |
+
+## Regras para os dois Claudes não entrarem em conflito
+
+1. **Mexa só nas pastas da sua área.** Precisa de algo da área do outro? Não edite: peça uma função
+   pública ou um remote novo numa issue ou no PR, ou abra um PR pequeno só com isso e peça revisão.
+2. **Áreas conversam por contrato, não por código interno.** Cada sistema é um módulo que retorna uma
+   tabela com funções públicas. Use só o que está documentado no topo do módulo. Entre cliente e servidor,
+   só pelos remotes de `src/shared/Remotes`.
+3. **Estado visível vai em atributos.** O servidor publica estado no personagem e no `workspace` com
+   `SetAttribute` (lista em "Contratos atuais" abaixo). A interface do rk lê esses atributos e não precisa
+   mexer no combate.
+4. **Uma branch por tarefa**, saindo da `main` atualizada: `joao/<assunto>` ou `rk/<assunto>`.
+   Antes de começar: `git checkout main && git pull`. Antes de abrir o PR: `git merge main` na sua branch.
+5. **PR pequeno, revisado pelo outro.** Ninguém dá push direto na `main`. O dono da outra área revisa
+   quando o PR toca em arquivo comum.
+6. **Não renomeie nem mova arquivos de outra área**, nem reformate arquivos que você não precisava mudar.
+7. Ao terminar uma etapa, marque na tabela de etapas abaixo, no mesmo PR.
+
+## Etapas
+
+| Etapa                 | João                                              | rk                                          | Status |
+|-----------------------|---------------------------------------------------|---------------------------------------------|--------|
+| 0. Base               | Estrutura, configs, remotes                        | Aceitar convite, rodar o Rojo               | Feito  |
+| 1. Combate jogável    | Machado, arco, lança, escudo, esquiva, bots, arena cinza | HUD de vida, estamina, mira e placar  | João: em PR |
+| 2. Partida completa   | Rodadas completas, kits por pontos, nevasca, reerguer aliado | Tela de compra de kit, mapa Fiorde | A fazer |
+| 3. Online de verdade  | Dados do jogador (DataStore) e rank               | Lobby, fila global (MemoryStore), servidor reservado | A fazer |
+| 4. Progressão e loja  | Baús, fragmentos, níveis de item                  | Telas de baú e inventário, loja Robux       | A fazer |
+| 5. Teste fechado      | Balanceamento e bots                               | Mais três mapas e cosméticos                | A fazer |
+
+## Contratos atuais
+
+Atributos que o servidor publica (só leitura para o cliente):
+
+| Onde                  | Atributo        | Tipo    | Significado                                  |
+|-----------------------|-----------------|---------|----------------------------------------------|
+| Personagem            | `Team`          | string  | `"Corvos"` ou `"Lobos"`                      |
+| Personagem            | `IsBot`         | boolean | Se é bot                                     |
+| Personagem            | `Stamina`       | number  | 0 a 100, gasta ao bloquear                   |
+| Personagem            | `Blocking`      | boolean | Escudo erguido                               |
+| Personagem            | `AxeInHand`     | boolean | Falso enquanto o machado está no chão        |
+| Personagem            | `Weapon`        | string  | `"Axe"`, `"Bow"` ou `"Spear"`                |
+| Personagem            | `DodgeReadyAt`  | number  | `workspace:GetServerTimeNow()` em que a esquiva volta |
+| `workspace`           | `Round`         | number  | Rodada atual                                 |
+| `workspace`           | `ScoreCorvos`, `ScoreLobos` | number | Rodadas ganhas                    |
+| `workspace`           | `RoundState`    | string  | `"Preparando"`, `"Combate"`, `"Fim"`         |
+
+Remotes: veja `src/shared/Remotes/*.luau`. Cada arquivo lista os remotes da área, a direção e os argumentos.
+
+## Convenções Luau
+
+- Todo arquivo começa com `--!strict`.
+- Extensão `.luau`. Script de servidor: `*.server.luau`; de cliente: `*.client.luau`; o resto é ModuleScript.
+- Nomes: módulos e tipos em `PascalCase`, variáveis e funções em `camelCase`, constantes em `UPPER_SNAKE_CASE`.
+- Indentação com tabs.
+- Pegue serviços no topo: `local Players = game:GetService("Players")`.
+- Um módulo por sistema, retornando uma tabela com `start()` e as funções públicas. Nada de variáveis globais.
+- Números do jogo (dano, recargas, preços, chances) ficam em `src/shared/Config`, nunca soltos no código.
+
+## Segurança e dados
+
+- O servidor decide tudo: dano, acertos, resultado de rodada, recompensas, baús, compras. O cliente só pede e mostra.
+- Valide todo argumento de RemoteEvent/RemoteFunction (tipo, faixa, valor finito, cooldown).
+- Dados do jogador salvos só pelo módulo `src/server/Data` (DataStore com `UpdateAsync` e `pcall`).
+- Saldo de Prata e fragmentos só muda pelas funções de `src/server/Progression`. A Loja chama essas funções.
+- Compras com Robux só via `MarketplaceService.ProcessReceipt` no servidor.
+- Baú pago com Robux precisa mostrar as chances de cada item (regra do Roblox).
+
+## Git
+
+- `main` sempre funciona. Commits pequenos, mensagem em português dizendo o que mudou ("Adiciona esquiva").
+- Abra um pull request para juntar na `main` e peça revisão do outro.
