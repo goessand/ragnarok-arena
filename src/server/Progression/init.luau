@@ -11,6 +11,7 @@
 --   Progression.showChestResult(player, result: ChestResult)          -- manda o resultado para a tela do dono
 --   -- Para a Partida:
 --   Progression.rewardMatch(player, won: boolean): { string }         -- dá os baús do fim da partida
+--       -- (o retorno vem vazio se uma compra estiver gravando; os baús chegam depois, com o Result "earned")
 --   Progression.modifiersFor(player, ranked: boolean, kit: { string }): Combat.Modifiers
 --   -- Consultas:
 --   Progression.getLevel(profile, item: string): number

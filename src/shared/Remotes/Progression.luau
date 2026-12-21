@@ -14,7 +14,8 @@
 --
 -- Result (servidor -> dono), para a tela mostrar o que aconteceu:
 --   { kind = "chest", chest = string, silver = number, fragments = { { item = string, amount = number } },
---     converted = number }                              -- converted = Prata vinda de fragmento que sobrou
+--     converted = number, unlocked = { string } }      -- converted = Prata vinda de fragmento que sobrou;
+--                                                       -- unlocked = relíquias liberadas por este baú
 --   { kind = "earned", chests = { string } }           -- baús ganhos no fim da partida
 --   { kind = "upgrade", item = string, level = number }
 --   { kind = "error", message = string }               -- pedido recusado (sem saldo, sem baú...)
