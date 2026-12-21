@@ -13,6 +13,7 @@
 --   Shop.start()
 --   Shop.hasPass(player, passId: string): boolean   -- passId = id em Config/Shop.Passes
 --
+-- Cosméticos no personagem: src/server/Shop/Cosmetics.luau.
 -- Publica no Player: Pass_<passId> (boolean) para cada passe de Config/Shop.Passes com gamePassId > 0.
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -22,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ShopConfig = require(ReplicatedStorage.Shared.Config.Shop)
 local Data = require(script.Parent.Data)
 local Progression = require(script.Parent.Progression)
+local Cosmetics = require(script.Cosmetics)
 
 type Profile = Data.Profile
 
@@ -179,6 +181,7 @@ function Shop.start()
 	end
 	started = true
 	buildHandlers()
+	Cosmetics.start()
 	-- Em todo servidor (lobby e partida): o Roblox pode reenviar um recibo pendente em qualquer um.
 	MarketplaceService.ProcessReceipt = processReceipt
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(onPassPurchased)
