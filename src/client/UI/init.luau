@@ -1,5 +1,5 @@
 --!strict
--- HUD da luta. Dono: rk.
+-- HUD da luta e tela de compra de kit. Dono: rk.
 -- Só lê o estado que o servidor publica (atributos do CLAUDE.md) e o atributo local Charge;
 -- não muda nada no jogo.
 --
@@ -16,6 +16,7 @@ local Alerts = require(script.Alerts)
 local Allies = require(script.Allies)
 local Banner = require(script.Banner)
 local Crosshair = require(script.Crosshair)
+local KitScreen = require(script.KitScreen)
 local Scoreboard = require(script.Scoreboard)
 local State = require(script.State)
 local Theme = require(script.Theme)
@@ -71,6 +72,7 @@ function UI.start()
 	local allies = Allies.new(gui)
 	local banner = Banner.new(gui)
 	local crosshair = Crosshair.new(gui)
+	local kitScreen = KitScreen.new(gui)
 	local scoreboard = Scoreboard.new(gui, first.roundsToWin, first.teamSize)
 	local vitals = Vitals.new(gui)
 	local weapons = Weapons.new(gui)
@@ -91,6 +93,7 @@ function UI.start()
 			local fighters = State.scanFighters()
 			allies.setFighters(fighters, snapshot.team)
 			scoreboard.setFighters(fighters)
+			kitScreen.setFighters(fighters)
 		end
 
 		vitals.update(snapshot, dt)
@@ -99,6 +102,7 @@ function UI.start()
 		scoreboard.update(snapshot)
 		banner.update(snapshot)
 		alerts.update(snapshot, dt)
+		kitScreen.update(snapshot)
 	end)
 end
 
