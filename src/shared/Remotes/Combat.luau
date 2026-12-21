@@ -6,12 +6,14 @@
 --   { kind = "block", active = boolean }
 --   { kind = "dodge" }
 --   { kind = "equip", weapon = "Axe" | "Bow" | "Spear" }
+--   { kind = "item", item = "Mead" | "Horn" | "Rune" }   -- usa um item de consumo do kit
 --
 -- Windup (servidor -> todos): aviso de ataque, para animação e efeito.
 --   (character: Model, weapon: string, duration: number)
 --
 -- Hit (servidor -> todos): um acerto aconteceu.
---   (victim: Model, damage: number, position: Vector3, kind: "hit" | "block" | "backstab")
+--   (victim: Model, damage: number, position: Vector3, kind: "hit" | "block" | "backstab", attacker: Model?)
+--   attacker é nil para dano sem atacante (a nevasca não usa este remote hoje).
 --
 -- Dodge (servidor -> dono): esquiva aprovada, o cliente aplica o movimento.
 --   ()

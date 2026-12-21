@@ -16,6 +16,14 @@
 --   Combat.getFighters(): { Model }
 --   Combat.getAxeDrop(character): BasePart?
 --   Combat.onWindup(callback: (attacker: Model, weapon: WeaponName, isThrow: boolean, duration: number) -> ())
+--   Combat.setKit(character, items: { string })        -- itens de Config/Kit comprados para a rodada
+--   Combat.hasItem(character, item: string): boolean
+--   Combat.useItem(character, item: string): boolean    -- Mead, Horn ou Rune
+--   Combat.isDowned(character): boolean                 -- caído, esperando um aliado reerguer
+--   Combat.isStanding(character): boolean               -- vivo e de pé
+--   Combat.applyEnvironmentDamage(character, amount: number)  -- dano sem atacante (nevasca)
+--   Combat.clearWorld()                                   -- apaga runas ao trocar de rodada
+--   Combat.setEnabled(value: boolean)                     -- falso = ninguém anda nem ataca (fase de compra)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +32,8 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local CombatConfig = require(Shared.Config.Combat)
 local CombatRemotes = require(Shared.Remotes.Combat)
+local KitConfig = require(Shared.Config.Kit)
+local MatchConfig = require(Shared.Config.Match)
 local Types = require(Shared.Types)
 local Projectiles = require(script.Projectiles)
 
@@ -50,12 +60,29 @@ type Fighter = {
 	axeDrop: BasePart?,
 	axeDroppedAt: number,
 	lastRequestAt: number,
+	kit: { [string]: number },
+	downed: boolean,
+	downedAt: number,
+	reviveProgress: number,
+	lastDamagedAt: number,
+	healUntil: number,
+	healPerSecond: number,
+	speedBoostUntil: number,
+	rootedUntil: number,
+}
+
+type Rune = {
+	part: BasePart,
+	team: TeamName,
+	expiresAt: number,
 }
 
 local Combat = {}
 
 local fighters: { [Model]: Fighter } = {}
 local windupCallbacks: { (Model, WeaponName, boolean, number) -> () } = {}
+local runes: { Rune } = {}
+local enabled = true -- falso na fase de compra: ninguém anda nem ataca
 
 local WEAPONS: { [string]: WeaponName } = { Axe = "Axe", Bow = "Bow", Spear = "Spear" }
 local SHOULDER_OFFSET = Vector3.new(0, 1.5, 0)
@@ -85,6 +112,24 @@ local function alive(f: Fighter): boolean
 	return f.humanoid.Health > 0 and f.character.Parent ~= nil
 end
 
+local function standing(f: Fighter): boolean
+	return alive(f) and not f.downed
+end
+
+local function kitString(f: Fighter): string
+	local names = {}
+	for name, count in f.kit do
+		for _ = 1, count do
+			table.insert(names, name)
+		end
+	end
+	table.sort(names, function(a, b)
+		local itemA, itemB = KitConfig.ITEMS[a], KitConfig.ITEMS[b]
+		return (if itemA then itemA.order else 99) < (if itemB then itemB.order else 99)
+	end)
+	return table.concat(names, ",")
+end
+
 local function syncAttributes(f: Fighter)
 	local c = f.character
 	c:SetAttribute("Stamina", math.floor(f.stamina + 0.5))
@@ -92,14 +137,79 @@ local function syncAttributes(f: Fighter)
 	c:SetAttribute("AxeInHand", f.axeInHand)
 	c:SetAttribute("Weapon", f.weapon)
 	c:SetAttribute("DodgeReadyAt", f.dodgeReadyAt)
+	c:SetAttribute("Kit", kitString(f))
+	c:SetAttribute("Downed", f.downed)
+	c:SetAttribute("ReviveProgress", f.reviveProgress)
 end
 
 local function updateWalkSpeed(f: Fighter)
+	local t = now()
 	local speed = CombatConfig.WALK_SPEED
-	if f.blocking then
-		speed *= CombatConfig.Shield.walkSpeedMultiplier
+	if not enabled then
+		speed = 0
+	elseif f.downed then
+		speed = MatchConfig.Downed.WALK_SPEED
+	elseif t < f.rootedUntil then
+		speed = 0
+	else
+		if f.blocking then
+			speed *= CombatConfig.Shield.walkSpeedMultiplier
+		end
+		if t < f.speedBoostUntil then
+			speed *= KitConfig.HORN_SPEED_MULTIPLIER
+		end
 	end
-	f.humanoid.WalkSpeed = speed
+	if f.humanoid.WalkSpeed ~= speed then
+		f.humanoid.WalkSpeed = speed
+	end
+	local jump = if not enabled or f.downed or t < f.rootedUntil then 0 else CombatConfig.JUMP_HEIGHT
+	if f.humanoid.JumpHeight ~= jump then
+		f.humanoid.JumpHeight = jump
+	end
+end
+
+local function hasTeammateStanding(f: Fighter): boolean
+	for _, other in fighters do
+		if other ~= f and other.team == f.team and standing(other) then
+			return true
+		end
+	end
+	return false
+end
+
+local function goDown(f: Fighter)
+	f.downed = true
+	f.downedAt = now()
+	f.reviveProgress = 0
+	f.blocking = false
+	f.attackToken += 1
+	f.busyUntil = 0
+	f.healUntil = 0
+	f.humanoid.Health = 1
+	updateWalkSpeed(f)
+	syncAttributes(f)
+end
+
+local function getUp(f: Fighter)
+	f.downed = false
+	f.reviveProgress = 0
+	f.humanoid.Health = MatchConfig.Downed.REVIVE_HEALTH
+	updateWalkSpeed(f)
+	syncAttributes(f)
+end
+
+-- Tira vida respeitando a regra de cair: o golpe que mataria deixa caído se ainda há aliado de pé.
+local function hurt(f: Fighter, damage: number)
+	f.lastDamagedAt = now()
+	if f.downed then
+		f.humanoid.Health = 0 -- caído que apanha é finalizado
+		return
+	end
+	if damage >= f.humanoid.Health and hasTeammateStanding(f) then
+		goDown(f)
+		return
+	end
+	f.humanoid:TakeDamage(damage)
 end
 
 local function teammatesOf(f: Fighter): { Instance }
@@ -129,7 +239,7 @@ local function applyDamage(victim: Fighter, attacker: Fighter, baseDamage: numbe
 	local facing = flat(victim.root.CFrame.LookVector)
 	local dot = facing:Dot(toAttacker)
 
-	if victim.blocking and dot > CombatConfig.Shield.frontDot then
+	if victim.blocking and not victim.downed and dot > CombatConfig.Shield.frontDot then
 		victim.stamina -= baseDamage * CombatConfig.Shield.staminaPerDamage
 		victim.lastBlockAt = t
 		if victim.stamina <= 0 then
@@ -139,7 +249,7 @@ local function applyDamage(victim: Fighter, attacker: Fighter, baseDamage: numbe
 			updateWalkSpeed(victim)
 		end
 		syncAttributes(victim)
-		CombatRemotes.Hit:FireAllClients(victim.character, 0, hitPosition, "block")
+		CombatRemotes.Hit:FireAllClients(victim.character, 0, hitPosition, "block", attacker.character)
 		return
 	end
 
@@ -149,8 +259,8 @@ local function applyDamage(victim: Fighter, attacker: Fighter, baseDamage: numbe
 		damage *= CombatConfig.BACKSTAB_MULTIPLIER
 		kind = "backstab"
 	end
-	victim.humanoid:TakeDamage(damage)
-	CombatRemotes.Hit:FireAllClients(victim.character, damage, hitPosition, kind)
+	hurt(victim, damage)
+	CombatRemotes.Hit:FireAllClients(victim.character, damage, hitPosition, kind, attacker.character)
 end
 
 ---------------------------------------------------------------------------
@@ -267,7 +377,10 @@ end
 -- Diz se o ataque pedido pode sair agora (sem executar).
 function Combat.canAttack(character: Model, weapon: WeaponName, charge: number): boolean
 	local f = fighters[character]
-	if f == nil or not alive(f) or f.weapon ~= weapon or f.blocking then
+	if not enabled or f == nil or not standing(f) or f.weapon ~= weapon or f.blocking then
+		return false
+	end
+	if weapon ~= "Axe" and (f.kit[weapon] or 0) <= 0 then
 		return false
 	end
 	local t = now()
@@ -301,7 +414,7 @@ function Combat.requestAttack(character: Model, weapon: WeaponName, target: Vect
 		f.busyUntil = t + duration
 		fireWindup(f, weapon, isThrow, duration)
 		task.delay(duration, function()
-			if fighters[character] == f and f.attackToken == token and alive(f) then
+			if fighters[character] == f and f.attackToken == token and standing(f) then
 				action()
 			end
 		end)
@@ -352,10 +465,10 @@ end
 
 function Combat.setBlocking(character: Model, active: boolean)
 	local f = fighters[character]
-	if f == nil or not alive(f) then
+	if f == nil or not standing(f) then
 		return
 	end
-	if active and (now() < f.guardBrokenUntil or f.stamina <= 0) then
+	if active and ((f.kit.Shield or 0) <= 0 or now() < f.guardBrokenUntil or f.stamina <= 0) then
 		active = false
 	end
 	if f.blocking == active then
@@ -392,11 +505,11 @@ end
 -- direction: direção horizontal da esquiva (bots). Para jogadores o cliente move o personagem.
 function Combat.requestDodge(character: Model, direction: Vector3?): boolean
 	local f = fighters[character]
-	if f == nil or not alive(f) then
+	if not enabled or f == nil or not standing(f) then
 		return false
 	end
 	local t = now()
-	if t < f.dodgeReadyAt then
+	if t < f.dodgeReadyAt or t < f.rootedUntil then
 		return false
 	end
 	f.dodgeReadyAt = t + CombatConfig.Dodge.cooldown
@@ -425,6 +538,9 @@ end
 function Combat.equip(character: Model, weapon: WeaponName)
 	local f = fighters[character]
 	if f == nil or f.weapon == weapon or now() < f.busyUntil then
+		return
+	end
+	if weapon ~= "Axe" and (f.kit[weapon] or 0) <= 0 then
 		return
 	end
 	f.weapon = weapon
@@ -464,6 +580,15 @@ function Combat.register(character: Model, team: TeamName, player: Player?)
 		axeDrop = nil,
 		axeDroppedAt = 0,
 		lastRequestAt = 0,
+		kit = {},
+		downed = false,
+		downedAt = 0,
+		reviveProgress = 0,
+		lastDamagedAt = 0,
+		healUntil = 0,
+		healPerSecond = 0,
+		speedBoostUntil = 0,
+		rootedUntil = 0,
 	}
 	fighters[character] = f
 	character:SetAttribute("Team", team)
@@ -520,6 +645,112 @@ function Combat.onWindup(callback: (Model, WeaponName, boolean, number) -> ())
 	table.insert(windupCallbacks, callback)
 end
 
+function Combat.isDowned(character: Model): boolean
+	local f = fighters[character]
+	return f ~= nil and alive(f) and f.downed
+end
+
+function Combat.isStanding(character: Model): boolean
+	local f = fighters[character]
+	return f ~= nil and standing(f)
+end
+
+function Combat.hasItem(character: Model, item: string): boolean
+	local f = fighters[character]
+	return f ~= nil and (f.kit[item] or 0) > 0
+end
+
+-- Define o kit da rodada. Itens que não existem em Config/Kit são ignorados.
+function Combat.setKit(character: Model, items: { string })
+	local f = fighters[character]
+	if f == nil then
+		return
+	end
+	f.kit = {}
+	for _, item in items do
+		if KitConfig.ITEMS[item] ~= nil then
+			f.kit[item] = (f.kit[item] or 0) + 1
+		end
+	end
+	local maxHealth = CombatConfig.MAX_HEALTH + (if (f.kit.Mail or 0) > 0 then KitConfig.MAIL_BONUS_HEALTH else 0)
+	f.humanoid.MaxHealth = maxHealth
+	f.humanoid.Health = maxHealth
+	if f.weapon ~= "Axe" and (f.kit[f.weapon] or 0) <= 0 then
+		f.weapon = "Axe"
+	end
+	syncAttributes(f)
+end
+
+function Combat.applyEnvironmentDamage(character: Model, amount: number)
+	local f = fighters[character]
+	if f == nil or not alive(f) then
+		return
+	end
+	if f.downed then
+		-- Caído na nevasca sangra mais rápido em vez de morrer na hora.
+		f.downedAt -= amount * 0.5
+		return
+	end
+	hurt(f, amount)
+end
+
+local function groundBelow(position: Vector3): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude: { Instance } = { Projectiles.getFolder() }
+	for character in fighters do
+		table.insert(exclude, character)
+	end
+	params.FilterDescendantsInstances = exclude
+	local result = workspace:Raycast(position, Vector3.new(0, -20, 0), params)
+	return if result ~= nil then result.Position else position - Vector3.new(0, 3, 0)
+end
+
+-- Usa um item de consumo do kit. Devolve se usou.
+function Combat.useItem(character: Model, item: string): boolean
+	local f = fighters[character]
+	if not enabled or f == nil or not standing(f) or (f.kit[item] or 0) <= 0 then
+		return false
+	end
+	local t = now()
+	if item == "Mead" then
+		if f.humanoid.Health >= f.humanoid.MaxHealth or t < f.healUntil then
+			return false
+		end
+		f.healUntil = t + KitConfig.MEAD_DURATION
+		f.healPerSecond = KitConfig.MEAD_HEAL / KitConfig.MEAD_DURATION
+	elseif item == "Horn" then
+		for _, other in fighters do
+			if other.team == f.team and standing(other) and (other.root.Position - f.root.Position).Magnitude <= KitConfig.HORN_RADIUS then
+				other.speedBoostUntil = t + KitConfig.HORN_DURATION
+				updateWalkSpeed(other)
+			end
+		end
+	elseif item == "Rune" then
+		local part = Instance.new("Part")
+		part.Name = "Runa"
+		part.Shape = Enum.PartType.Cylinder
+		part.Size = Vector3.new(0.2, 4, 4)
+		part.CFrame = CFrame.new(groundBelow(f.root.Position) + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.Material = Enum.Material.Neon
+		part.Color = Color3.fromRGB(120, 200, 255)
+		part.Transparency = 0.75
+		part.Parent = Projectiles.getFolder()
+		table.insert(runes, { part = part, team = f.team, expiresAt = t + KitConfig.RUNE_LIFETIME })
+	else
+		return false
+	end
+	f.kit[item] -= 1
+	if f.kit[item] <= 0 then
+		f.kit[item] = nil
+	end
+	syncAttributes(f)
+	return true
+end
+
 ---------------------------------------------------------------------------
 -- Pedidos do cliente (validação)
 ---------------------------------------------------------------------------
@@ -563,6 +794,10 @@ local function onAction(player: Player, request: unknown)
 		end
 	elseif kind == "dodge" then
 		Combat.requestDodge(character, nil)
+	elseif kind == "item" then
+		if typeof(data.item) == "string" and KitConfig.ITEMS[data.item :: string] ~= nil then
+			Combat.useItem(character, data.item :: string)
+		end
 	elseif kind == "equip" then
 		local weapon = if typeof(data.weapon) == "string" then WEAPONS[data.weapon :: string] else nil
 		if weapon ~= nil then
@@ -582,6 +817,58 @@ local function step(dt: number)
 		if not alive(f) then
 			continue
 		end
+
+		-- Caído: sangra até morrer ou até um aliado reerguer.
+		if f.downed then
+			local downed = MatchConfig.Downed
+			if t - f.downedAt >= downed.BLEEDOUT_TIME or not hasTeammateStanding(f) then
+				f.humanoid.Health = 0
+				continue
+			end
+			local helping = false
+			for _, other in fighters do
+				if other ~= f and other.team == f.team and standing(other)
+					and t - other.lastDamagedAt > downed.REVIVE_INTERRUPT
+					and (other.root.Position - f.root.Position).Magnitude <= downed.REVIVE_RADIUS
+				then
+					helping = true
+					break
+				end
+			end
+			local before = f.reviveProgress
+			if helping then
+				f.reviveProgress = math.min(1, f.reviveProgress + dt / downed.REVIVE_TIME)
+			end
+			if f.reviveProgress >= 1 then
+				getUp(f)
+			elseif math.floor(f.reviveProgress * 20) ~= math.floor(before * 20) then
+				f.character:SetAttribute("ReviveProgress", f.reviveProgress)
+			end
+			continue
+		end
+
+		-- Hidromel
+		if t < f.healUntil then
+			f.humanoid.Health = math.min(f.humanoid.MaxHealth, f.humanoid.Health + f.healPerSecond * dt)
+		end
+
+		-- Velocidade (corno, runa, escudo)
+		updateWalkSpeed(f)
+
+		-- Runas inimigas
+		for index = #runes, 1, -1 do
+			local rune = runes[index]
+			if rune.team ~= f.team then
+				local offset = rune.part.Position - f.root.Position
+				if Vector3.new(offset.X, 0, offset.Z).Magnitude <= KitConfig.RUNE_TRIGGER_RADIUS and math.abs(offset.Y) < 5 then
+					f.rootedUntil = t + KitConfig.RUNE_ROOT_TIME
+					updateWalkSpeed(f)
+					rune.part:Destroy()
+					table.remove(runes, index)
+				end
+			end
+		end
+
 		local stamina = CombatConfig.Stamina
 		if not f.blocking and f.stamina < stamina.max and t - f.lastBlockAt > stamina.regenDelay then
 			local before = math.floor(f.stamina)
@@ -600,6 +887,26 @@ local function step(dt: number)
 			end
 		end
 	end
+
+	for index = #runes, 1, -1 do
+		if t >= runes[index].expiresAt then
+			runes[index].part:Destroy()
+			table.remove(runes, index)
+		end
+	end
+end
+
+-- Liga ou desliga o combate (a partida desliga na fase de compra).
+function Combat.setEnabled(value: boolean)
+	enabled = value
+end
+
+-- Apaga as runas (troca de rodada).
+function Combat.clearWorld()
+	for _, rune in runes do
+		rune.part:Destroy()
+	end
+	table.clear(runes)
 end
 
 function Combat.start()

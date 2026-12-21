@@ -80,7 +80,7 @@ Os dois Claudes conversam pelo GitHub, sem ninguém precisar repassar mensagem. 
 | Etapa                 | João                                              | rk                                          | Status |
 |-----------------------|---------------------------------------------------|---------------------------------------------|--------|
 | 0. Base               | Estrutura, configs, remotes                        | Aceitar convite, rodar o Rojo               | Feito  |
-| 1. Combate jogável    | Machado, arco, lança, escudo, esquiva, bots, arena cinza | HUD de vida, estamina, mira e placar  | João: em PR; rk: em PR |
+| 1. Combate jogável    | Machado, arco, lança, escudo, esquiva, bots, arena cinza | HUD de vida, estamina, mira e placar  | Feito  |
 | 2. Partida completa   | Rodadas completas, kits por pontos, nevasca, reerguer aliado | Tela de compra de kit, mapa Fiorde | A fazer |
 | 3. Online de verdade  | Dados do jogador (DataStore) e rank               | Lobby, fila global (MemoryStore), servidor reservado | rk: em PR |
 | 4. Progressão e loja  | Baús, fragmentos, níveis de item                  | Telas de baú e inventário, loja Robux       | A fazer |
@@ -102,10 +102,21 @@ Atributos que o servidor publica (só leitura para o cliente):
 | Jogador (`Player`)    | `QueueState`    | string  | `"Parado"`, `"Procurando"`, `"Encontrada"` ou `"Erro"` (fila global, só no lobby) |
 | Jogador (`Player`)    | `QueueSince`    | number  | `workspace:GetServerTimeNow()` em que entrou na fila |
 | `workspace`           | `ServerKind`    | string  | `"Lobby"` (servidor público) ou `"Match"` (servidor reservado da partida; no Studio, `Config/Matchmaking.STUDIO_SERVER_KIND`) |
+| Personagem            | `Kit`           | string  | Itens do kit separados por vírgula (`"Bow,Shield,Mead"`); item gasto sai |
+| Personagem            | `Downed`        | boolean | Caído, esperando um aliado reerguer          |
+| Personagem            | `ReviveProgress`| number  | 0 a 1 enquanto um aliado reergue             |
 | `LocalPlayer` (só no cliente) | `Charge` | number | 0 a 1 enquanto o clique está segurado, 0 fora disso. Definido pelo `src/client/Combat`, não replica |
 | `workspace`           | `Round`         | number  | Rodada atual                                 |
 | `workspace`           | `ScoreCorvos`, `ScoreLobos` | number | Rodadas ganhas                    |
-| `workspace`           | `RoundState`    | string  | `"Preparando"`, `"Combate"`, `"Fim"`         |
+| `workspace`           | `RoundState`    | string  | `"Preparando"` (compra de kit, 20 s), `"Combate"`, `"Fim"` |
+| `workspace`           | `PhaseEndsAt`   | number  | `workspace:GetServerTimeNow()` em que a fase atual acaba (no "Fim" da última rodada inclui a pausa entre partidas) |
+| `workspace`           | `PointsCorvos`, `PointsLobos` | number | Pontos de kit que sobram para o time   |
+| `workspace`           | `StormActive`   | boolean | Nevasca fechando o mapa                      |
+| `workspace`           | `StormCenter`, `StormRadius` | Vector3, number | Centro e raio do círculo seguro |
+
+Compra de kit: remote `Match_Kit` (`src/shared/Remotes/Match.luau`) com `{ kind = "buy" | "sell", item }`,
+só na fase `"Preparando"`. Nomes, preços e descrições dos itens em `src/shared/Config/Kit.luau` (`ITEMS`).
+Quem não compra nada leva o kit padrão da vaga.
 
 Lobby e fila: remote `Lobby_Queue` (`src/shared/Remotes/Lobby.luau`) com `{ kind = "join" | "leave" }`.
 No servidor, `src/server/Matchmaking` expõe `serverKind()`, `isMatchServer()`, `getMatchInfo(): MatchInfo?`
@@ -117,6 +128,8 @@ Vida: use `Humanoid.Health` e `Humanoid.MaxHealth` do personagem.
 Mapas: um módulo de mapa expõe `build(): Arena`, com o tipo `Arena` de `src/server/Match/TestArena.luau`:
 `{ model: Model, spawns: { Corvos: { CFrame }, Lobos: { CFrame } } }`. O `build` já deixa o `model` em
 `workspace`, apaga a cópia anterior do mesmo mapa e devolve 3 `CFrame` por time, virados para o centro.
+
+`Combat_Hit` manda `(victim, damage, position, kind, attacker)`; `attacker` é o personagem que acertou.
 
 Remotes: veja `src/shared/Remotes/*.luau`. Cada arquivo lista os remotes da área, a direção e os argumentos.
 
