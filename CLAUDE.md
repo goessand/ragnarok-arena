@@ -80,8 +80,8 @@ Os dois Claudes conversam pelo GitHub, sem ninguém precisar repassar mensagem. 
 | Etapa                 | João                                              | rk                                          | Status |
 |-----------------------|---------------------------------------------------|---------------------------------------------|--------|
 | 0. Base               | Estrutura, configs, remotes                        | Aceitar convite, rodar o Rojo               | Feito  |
-| 1. Combate jogável    | Machado, arco, lança, escudo, esquiva, bots, arena cinza | HUD de vida, estamina, mira e placar  | João: em PR; rk: em PR |
-| 2. Partida completa   | Rodadas completas, kits por pontos, nevasca, reerguer aliado | Tela de compra de kit, mapa Fiorde | A fazer |
+| 1. Combate jogável    | Machado, arco, lança, escudo, esquiva, bots, arena cinza | HUD de vida, estamina, mira e placar  | Feito  |
+| 2. Partida completa   | Rodadas completas, kits por pontos, nevasca, reerguer aliado | Tela de compra de kit, mapa Fiorde | Feito  |
 | 3. Online de verdade  | Dados do jogador (DataStore) e rank               | Lobby, fila global (MemoryStore), servidor reservado | A fazer |
 | 4. Progressão e loja  | Baús, fragmentos, níveis de item                  | Telas de baú e inventário, loja Robux       | A fazer |
 | 5. Teste fechado      | Balanceamento e bots                               | Mais três mapas e cosméticos                | A fazer |
@@ -117,7 +117,8 @@ Quem não compra nada leva o kit padrão da vaga.
 
 Vida: use `Humanoid.Health` e `Humanoid.MaxHealth` do personagem.
 
-Mapas: um módulo de mapa expõe `build(): Arena`, com o tipo `Arena` de `src/server/Match/TestArena.luau`:
+Mapas: um módulo de mapa expõe `build(): Arena`, com o tipo `Arena` de `src/server/Worlds/init.luau`.
+O `Match` chama `Worlds.build()`. Formato:
 `{ model: Model, spawns: { Corvos: { CFrame }, Lobos: { CFrame } } }`. O `build` já deixa o `model` em
 `workspace`, apaga a cópia anterior do mesmo mapa e devolve 3 `CFrame` por time, virados para o centro.
 

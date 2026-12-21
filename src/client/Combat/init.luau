@@ -17,7 +17,6 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage.Shared
 local CombatConfig = require(Shared.Config.Combat)
 local CombatRemotes = require(Shared.Remotes.Combat)
-local DebugHud = require(script.DebugHud)
 
 local player = Players.LocalPlayer
 
@@ -252,7 +251,6 @@ function CombatClient.start()
 	CombatRemotes.Windup.OnClientEvent:Connect(onWindup)
 	CombatRemotes.Hit.OnClientEvent:Connect(onHit)
 	RunService:BindToRenderStep("CombatCamera", Enum.RenderPriority.Camera.Value + 1, onRenderStep)
-	DebugHud.start(CombatClient.getCharge)
 end
 
 return CombatClient
