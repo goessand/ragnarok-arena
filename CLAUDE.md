@@ -122,6 +122,16 @@ O `Match` chama `Worlds.build()`. Formato:
 `{ model: Model, spawns: { Corvos: { CFrame }, Lobos: { CFrame } } }`. O `build` já deixa o `model` em
 `workspace`, apaga a cópia anterior do mesmo mapa e devolve 3 `CFrame` por time, virados para o centro.
 
+Dados e rank: o `Player` recebe `Rank`, `MatchesPlayed`, `Wins` e `DataLoaded` quando o perfil carrega.
+No servidor, `Data.waitFor(player)`, `Data.getRank(player)` e `Data.isNovice(player)` (novato = menos de
+`NOVICE_MATCHES` partidas, em `Config/Data.luau`).
+
+Servidor da partida: o matchmaker manda em `TeleportOptions:SetTeleportData`
+`{ mode = "casual" | "ranked", teams = { Corvos = { userId }, Lobos = { userId } } }` e teleporta para um
+servidor reservado. `Match.isMatchServer()` diz se o servidor é de partida. No fim, o `Match` grava o rank
+(só na ranqueada) e devolve todos para `Config/Match.LOBBY_PLACE_ID` (0 = o mesmo place). Fora do servidor
+de partida, o `Match` só roda se `Config/Match.RUN_OUTSIDE_MATCH_SERVER` for true (fica true até o lobby existir).
+
 `Combat_Hit` manda `(victim, damage, position, kind, attacker)`; `attacker` é o personagem que acertou.
 
 Remotes: veja `src/shared/Remotes/*.luau`. Cada arquivo lista os remotes da área, a direção e os argumentos.

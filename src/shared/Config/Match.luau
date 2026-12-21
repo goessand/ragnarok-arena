@@ -8,6 +8,11 @@ local MatchConfig = {
 	ROUND_TIME = 150,
 	END_ROUND_TIME = 4,
 	END_MATCH_TIME = 10,
+	WAIT_FOR_PLAYERS_TIME = 20, -- servidor da partida espera os jogadores do matchmaker por até isto
+	-- Enquanto o lobby do rk não existe, a partida roda em qualquer servidor (Studio incluído).
+	-- Com o lobby pronto, vira false: a partida só roda no servidor reservado.
+	RUN_OUTSIDE_MATCH_SERVER = true,
+	LOBBY_PLACE_ID = 0, -- 0 = o lobby é o mesmo place (volta para game.PlaceId)
 
 	Storm = {
 		START_AFTER = 60, -- segundos de combate até a nevasca começar
