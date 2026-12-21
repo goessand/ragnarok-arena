@@ -249,7 +249,7 @@ local function applyDamage(victim: Fighter, attacker: Fighter, baseDamage: numbe
 			updateWalkSpeed(victim)
 		end
 		syncAttributes(victim)
-		CombatRemotes.Hit:FireAllClients(victim.character, 0, hitPosition, "block")
+		CombatRemotes.Hit:FireAllClients(victim.character, 0, hitPosition, "block", attacker.character)
 		return
 	end
 
@@ -260,7 +260,7 @@ local function applyDamage(victim: Fighter, attacker: Fighter, baseDamage: numbe
 		kind = "backstab"
 	end
 	hurt(victim, damage)
-	CombatRemotes.Hit:FireAllClients(victim.character, damage, hitPosition, kind)
+	CombatRemotes.Hit:FireAllClients(victim.character, damage, hitPosition, kind, attacker.character)
 end
 
 ---------------------------------------------------------------------------

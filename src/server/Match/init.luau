@@ -5,7 +5,7 @@
 -- API pública:
 --   Match.start()
 --
--- Publica no workspace: Round, ScoreCorvos, ScoreLobos, RoundState, PointsCorvos, PointsLobos.
+-- Publica no workspace: Round, ScoreCorvos, ScoreLobos, RoundState, PhaseEndsAt, PointsCorvos, PointsLobos.
 -- Publica no personagem (via Combat): Kit, Downed, ReviveProgress.
 
 local Players = game:GetService("Players")
@@ -37,8 +37,10 @@ local points: { [TeamName]: number } = { Corvos = 0, Lobos = 0 }
 local purchases: { [Model]: { string } } = {} -- itens comprados por personagem nesta rodada
 local roundState: RoundState = "Preparando"
 
-local function setState(state: RoundState)
+-- duration = segundos até a fase acabar (publica PhaseEndsAt para o relógio do HUD).
+local function setState(state: RoundState, duration: number)
 	roundState = state
+	workspace:SetAttribute("PhaseEndsAt", workspace:GetServerTimeNow() + duration)
 	workspace:SetAttribute("RoundState", state)
 end
 
@@ -219,8 +221,8 @@ local function totalHealth(team: TeamName): number
 end
 
 local function playRound(round: number): TeamName?
-	setState("Preparando")
 	publishScore(round)
+	setState("Preparando", MatchConfig.PREPARE_TIME)
 	Storm.stop()
 	for _, team in TEAMS do
 		local bonus = 0
@@ -237,7 +239,7 @@ local function playRound(round: number): TeamName?
 	task.wait(MatchConfig.PREPARE_TIME)
 	finishShopping()
 
-	setState("Combate")
+	setState("Combate", MatchConfig.ROUND_TIME)
 	Combat.setEnabled(true)
 	local startedAt = os.clock()
 	local stormStarted = false
@@ -277,7 +279,8 @@ local function runMatches()
 				lossStreak[OTHER[winner]] += 1
 			end
 			publishScore(round)
-			setState("Fim")
+			local matchOver = score.Corvos >= MatchConfig.ROUNDS_TO_WIN or score.Lobos >= MatchConfig.ROUNDS_TO_WIN
+			setState("Fim", MatchConfig.END_ROUND_TIME + (if matchOver then MatchConfig.END_MATCH_TIME else 0))
 			task.wait(MatchConfig.END_ROUND_TIME)
 		end
 		task.wait(MatchConfig.END_MATCH_TIME)
