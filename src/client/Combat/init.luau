@@ -4,7 +4,10 @@
 --
 -- API pública:
 --   CombatClient.start()
---   CombatClient.getCharge(): number   -- 0 a 1 enquanto o clique está segurado (para o HUD)
+--   CombatClient.getCharge(): number   -- 0 a 1 enquanto o clique está segurado
+--
+-- Publica no LocalPlayer o atributo local "Charge" (0 a 1) para o HUD. Ele é definido no cliente,
+-- então só existe na máquina do próprio jogador, que é onde o HUD roda.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -207,7 +210,15 @@ local function onInputEnded(input: InputObject, _processed: boolean)
 end
 
 -- Câmera por cima do ombro e personagem virado para onde a câmera olha.
+local lastCharge = -1
+
 local function onRenderStep()
+	local charge = CombatClient.getCharge()
+	if charge ~= lastCharge then
+		lastCharge = charge
+		player:SetAttribute("Charge", charge)
+	end
+
 	local _, humanoid, root = getCharacter()
 	if humanoid == nil or root == nil then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
