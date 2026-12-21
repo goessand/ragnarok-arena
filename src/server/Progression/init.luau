@@ -267,6 +267,7 @@ local function inventoryOf(profile: Profile)
 		relics = profile.relics,
 		equipped = profile.equipped,
 		cosmetics = profile.cosmetics,
+		cosmeticsEquipped = profile.cosmeticsEquipped,
 	}
 end
 

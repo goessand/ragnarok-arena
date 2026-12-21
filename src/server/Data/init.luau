@@ -15,6 +15,9 @@
 --       -- com o PurchaseId no mesmo UpdateAsync. true = já tinha sido entregue, ou entregou e salvou.
 --       -- grant devolve false para desistir (nada muda). Responda PurchaseGranted só com true.
 --   Data.hasCosmetic(player, id: string): boolean
+--   Data.setCosmeticEquipped(player, slot: string, id: string?): boolean
+--       -- veste (id) ou tira (nil) o cosmético do slot ("Elmo", "Capa", "Escudo", "Machado").
+--       -- Recusa (false) se o jogador não tem o cosmético ou se ele não é desse slot (Config/Shop).
 --   Data.onChanged(callback: (Player, Profile) -> ())   -- chamado depois de cada mudança no perfil
 --
 -- Publica no Player: Rating (o rank, lido pela fila do rk), MatchesPlayed, Wins, Silver, DataLoaded.
@@ -27,6 +30,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local DataConfig = require(ReplicatedStorage.Shared.Config.Data)
+local ShopConfig = require(ReplicatedStorage.Shared.Config.Shop)
 
 export type Profile = {
 	version: number,
@@ -41,6 +45,7 @@ export type Profile = {
 	relics: { [string]: boolean }, -- relíquias liberadas
 	equipped: { [string]: string }, -- arma -> relíquia equipada
 	cosmetics: { [string]: boolean }, -- cosméticos comprados (catálogo em Config/Shop, do rk)
+	cosmeticsEquipped: { [string]: string }, -- slot -> id do cosmético vestido
 	purchases: { string }, -- últimos PurchaseId entregues (evita entrega dupla)
 	matchesSinceChest: number,
 	lastDailyWinDay: number, -- dia UTC (os.time() // 86400) da última vitória diária premiada
@@ -82,6 +87,7 @@ local function newProfile(): Profile
 		relics = {},
 		equipped = {},
 		cosmetics = {},
+		cosmeticsEquipped = {},
 		purchases = {},
 		matchesSinceChest = 0,
 		lastDailyWinDay = 0,
@@ -293,6 +299,32 @@ end
 function Data.hasCosmetic(player: Player, id: string): boolean
 	local profile = Data.get(player)
 	return profile ~= nil and profile.cosmetics[id] == true
+end
+
+function Data.setCosmeticEquipped(player: Player, slot: string, id: string?): boolean
+	local profile = Data.get(player)
+	if profile == nil then
+		return false
+	end
+	local slotExists = false
+	for _, cosmetic in ShopConfig.Cosmetics do
+		if cosmetic.slot == slot then
+			slotExists = true
+		end
+		if id ~= nil and cosmetic.id == id and cosmetic.slot ~= slot then
+			return false
+		end
+	end
+	if not slotExists or (id ~= nil and profile.cosmetics[id] ~= true) then
+		return false
+	end
+	if profile.cosmeticsEquipped[slot] == id then
+		return true
+	end
+	Data.update(player, function(p)
+		p.cosmeticsEquipped[slot] = id
+	end)
+	return true
 end
 
 function Data.grantPurchaseOnce(player: Player, purchaseId: string, grant: (Profile) -> boolean): boolean

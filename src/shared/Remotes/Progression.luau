@@ -10,7 +10,7 @@
 -- Inventory (servidor -> dono), sempre que o perfil muda e ao entrar:
 --   { silver: number, fragments: { [string]: number }, itemLevels: { [string]: number },
 --     chests: { [string]: number }, relics: { [string]: boolean }, equipped: { [string]: string },
---     cosmetics: { [string]: boolean } }
+--     cosmetics: { [string]: boolean }, cosmeticsEquipped: { [string]: string } }
 --
 -- Result (servidor -> dono), para a tela mostrar o que aconteceu:
 --   { kind = "chest", chest = string, silver = number, fragments = { { item = string, amount = number } },
