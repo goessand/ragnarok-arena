@@ -11,7 +11,7 @@
 --   Data.isNovice(player): boolean
 --   Data.recordMatch(player, won: boolean, rankDelta: number)
 --
--- Publica no Player: Rank, MatchesPlayed, Wins, DataLoaded.
+-- Publica no Player: Rating (o rank, lido pela fila do rk), MatchesPlayed, Wins, DataLoaded.
 -- Sem acesso ao DataStore (Studio sem "Enable Studio Access to API Services"), usa um perfil
 -- novo em memória e não salva nada.
 
@@ -80,7 +80,7 @@ end
 
 local function publish(player: Player, session: Session)
 	local profile = session.profile
-	player:SetAttribute("Rank", profile.rank)
+	player:SetAttribute("Rating", profile.rank)
 	player:SetAttribute("MatchesPlayed", profile.matches)
 	player:SetAttribute("Wins", profile.wins)
 	player:SetAttribute("DataLoaded", session.isLoaded)

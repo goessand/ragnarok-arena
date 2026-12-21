@@ -2,18 +2,16 @@
 -- Partida: monta os times (jogadores + bots), roda as rodadas e conta o placar. Dono: João.
 -- Etapa 2: compra de kit por pontos na fase "Preparando", nevasca e time que não tem ninguém de pé perde.
 --
--- Etapa 3: no servidor reservado, lê os times do TeleportData do matchmaker, grava o rank no fim
--- e devolve todo mundo ao lobby.
+-- Etapa 3: só roda no servidor de partida (Matchmaking.isMatchServer, do rk). Pega os times de
+-- Matchmaking.getMatchInfo(), grava partida e rank no Data e devolve todos com Matchmaking.returnToLobby.
 --
 -- API pública:
 --   Match.start()
---   Match.isMatchServer(): boolean   -- true no servidor reservado de uma partida
 --
 -- Publica no workspace: Round, ScoreCorvos, ScoreLobos, RoundState, PhaseEndsAt, PointsCorvos, PointsLobos.
 -- Publica no personagem (via Combat): Kit, Downed, ReviveProgress.
 
 local Players = game:GetService("Players")
-local TeleportService = game:GetService("TeleportService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -25,6 +23,7 @@ local Combat = require(script.Parent.Combat)
 local Bots = require(script.Parent.Bots)
 local Data = require(script.Parent.Data)
 local Rank = require(script.Parent.Data.Rank)
+local Matchmaking = require(script.Parent.Matchmaking)
 local Storm = require(script.Storm)
 local Worlds = require(script.Parent.Worlds)
 
@@ -45,52 +44,17 @@ local purchases: { [Model]: { string } } = {} -- itens comprados por personagem 
 local roundState: RoundState = "Preparando"
 local playerTeams: { [Player]: TeamName } = {} -- time de cada jogador humano nesta partida
 
-type MatchInfo = {
-	mode: "casual" | "ranked",
-	teams: { [TeamName]: { number } }, -- UserIds por time, vindos do matchmaker
-}
-local matchInfo: MatchInfo? = nil
-
-function Match.isMatchServer(): boolean
-	return game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
-end
-
--- Lê e valida o TeleportData mandado pelo matchmaker do rk.
-local function readMatchInfo(player: Player): MatchInfo?
-	local ok, joinData = pcall(function()
-		return player:GetJoinData()
-	end)
-	if not ok or typeof(joinData) ~= "table" then
-		return nil
-	end
-	local data = (joinData :: any).TeleportData
-	if typeof(data) ~= "table" or typeof(data.teams) ~= "table" then
-		return nil
-	end
-	local mode: "casual" | "ranked" = if data.mode == "ranked" then "ranked" else "casual"
-	local teams: { [TeamName]: { number } } = { Corvos = {}, Lobos = {} }
-	for _, team in { "Corvos", "Lobos" } :: { TeamName } do
-		local list = data.teams[team]
-		if typeof(list) == "table" then
-			for _, userId in list do
-				if typeof(userId) == "number" and #teams[team] < MatchConfig.TEAM_SIZE then
-					table.insert(teams[team], userId)
-				end
-			end
-		end
-	end
-	return { mode = mode, teams = teams }
-end
+local matchInfo: Matchmaking.MatchInfo? = nil -- nil no Studio: times divididos aqui mesmo
 
 local function assignedTeam(player: Player): TeamName?
 	local info = matchInfo
 	if info == nil then
 		return nil
 	end
-	for team, list in info.teams do
-		if table.find(list, player.UserId) ~= nil then
-			return team
-		end
+	if table.find(info.teams.Corvos, player.UserId) ~= nil then
+		return "Corvos"
+	elseif table.find(info.teams.Lobos, player.UserId) ~= nil then
+		return "Lobos"
 	end
 	return nil
 end
@@ -341,7 +305,7 @@ local function finishMatch(winner: TeamName)
 		end
 	end
 	local winDelta, loseDelta = 0, 0
-	if matchInfo ~= nil and matchInfo.mode == "ranked" then
+	if matchInfo ~= nil and matchInfo.ranked then
 		winDelta, loseDelta = Rank.delta(ranks[winner], ranks[OTHER[winner]])
 	end
 	for player, team in playerTeams do
@@ -349,20 +313,6 @@ local function finishMatch(winner: TeamName)
 			local won = team == winner
 			Data.recordMatch(player, won, if won then winDelta else loseDelta)
 		end
-	end
-end
-
-local function returnToLobby()
-	local players = Players:GetPlayers()
-	if #players == 0 then
-		return
-	end
-	local placeId = if MatchConfig.LOBBY_PLACE_ID ~= 0 then MatchConfig.LOBBY_PLACE_ID else game.PlaceId
-	local ok, err = pcall(function()
-		TeleportService:TeleportAsync(placeId, players)
-	end)
-	if not ok then
-		warn("[Match] falha ao voltar para o lobby:", err)
 	end
 end
 
@@ -410,8 +360,8 @@ local function runMatches()
 		local winner: TeamName = if score.Corvos >= MatchConfig.ROUNDS_TO_WIN then "Corvos" else "Lobos"
 		finishMatch(winner)
 		task.wait(MatchConfig.END_MATCH_TIME)
-		if Match.isMatchServer() then
-			returnToLobby()
+		if matchInfo ~= nil then
+			Matchmaking.returnToLobby(Players:GetPlayers())
 			return
 		end
 		playerTeams = {}
@@ -419,7 +369,7 @@ local function runMatches()
 end
 
 function Match.start()
-	if not Match.isMatchServer() and not MatchConfig.RUN_OUTSIDE_MATCH_SERVER then
+	if not Matchmaking.isMatchServer() then
 		return -- servidor de lobby: quem cuida é o Lobby do rk
 	end
 	Players.CharacterAutoLoads = false
@@ -436,9 +386,7 @@ function Match.start()
 		if #Players:GetPlayers() == 0 then
 			Players.PlayerAdded:Wait()
 		end
-		if Match.isMatchServer() then
-			matchInfo = readMatchInfo(Players:GetPlayers()[1])
-		end
+		matchInfo = Matchmaking.getMatchInfo() -- pode esperar alguns segundos; nil no Studio
 		waitForPlayers()
 		for _, player in Players:GetPlayers() do
 			Data.waitFor(player, 10)
