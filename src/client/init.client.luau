@@ -8,3 +8,4 @@ require(Client.Combat).start()
 
 -- rk
 require(Client.UI).start()
+require(Client.Shop).start()
