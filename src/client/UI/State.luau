@@ -57,6 +57,7 @@ export type Snapshot = {
 	roundsToWin: number,
 	phaseLeft: number?, -- segundos até a fase acabar (workspace PhaseEndsAt); nil se o servidor não publicar
 	teamSize: number,
+	serverKind: string, -- "Lobby" ou "Match" (workspace ServerKind); vazio antes do servidor publicar
 	teamPoints: number, -- pontos de kit que sobram para o meu time
 	-- Nevasca (etapa 2; fica desligada enquanto o servidor não publicar)
 	stormActive: boolean,
@@ -167,6 +168,7 @@ function State.read(): Snapshot
 		roundsToWin = MatchConfig.ROUNDS_TO_WIN,
 		phaseLeft = nil,
 		teamSize = MatchConfig.TEAM_SIZE,
+		serverKind = str(workspace:GetAttribute("ServerKind"), ""),
 		teamPoints = 0,
 		stormActive = bool(workspace:GetAttribute("StormActive"), false),
 		outsideStorm = false,
